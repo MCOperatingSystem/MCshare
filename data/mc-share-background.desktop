@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=MC Share (background)
+Comment=Keeps sharing and keeps Minecraft worlds backed up with your backup buddies
+Exec=/usr/bin/mc-share --background
+Icon=folder-publicshare
+NoDisplay=true
+X-KDE-autostart-phase=2
+X-GNOME-Autostart-enabled=true

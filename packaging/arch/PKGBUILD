@@ -1,0 +1,18 @@
+# Arch package of MC Share. Built by .github/workflows/build.yml from the repository's
+# files (MC_SHARE_SRC).
+pkgname=mc-share
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Torrents made simple, and Minecraft world backups with a friend (MC OS)"
+arch=(any)
+url="https://github.com/MCOperatingSystem/MCshare"
+license=(GPL-3.0-or-later)
+depends=(python python-pyqt6 libtorrent-rasterbar python-cryptography)
+optdepends=('xdg-user-dirs: save downloads in your Downloads folder in your language')
+
+package() {
+    local src=${MC_SHARE_SRC:-$startdir/../..}
+    cd "$src"
+    packaging/install.sh "$pkgdir"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

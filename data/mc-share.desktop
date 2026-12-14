@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MC Share
+GenericName=Torrents and world backups
+Comment=Download and share with torrents, and back up your Minecraft worlds with a friend
+Exec=/usr/bin/mc-share %U
+Icon=folder-publicshare
+Categories=Network;FileTransfer;P2P;
+Keywords=torrent;magnet;share;download;backup;minecraft;worlds;buddies;
+MimeType=x-scheme-handler/magnet;application/x-bittorrent;
+StartupNotify=true
