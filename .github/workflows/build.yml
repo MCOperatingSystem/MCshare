@@ -66,6 +66,9 @@ jobs:
         run: |
           dnf -y install rpm-build rpmdevtools 'dnf-command(builddep)'
           dnf -y builddep packaging/mc-share.spec
+          # Fedora's zlib CMake files name a static libz.a that no package ships; MC Share
+          # links the shared one, CMake only checks that the file is there
+          [ -e /usr/lib64/libz.a ] || touch /usr/lib64/libz.a
       - name: Build the .rpm
         run: |
           version=${{ needs.version.outputs.version }}
