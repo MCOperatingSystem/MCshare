@@ -1,0 +1,14 @@
+{
+  "deps": {
+    "pacman": ["base-devel", "cmake", "ninja", "boost", "qt6-base", "qt6-svg", "qt6-tools",
+               "libtorrent-rasterbar", "openssl", "zlib"],
+    "rpm": ["rpm-build", "cmake", "ninja-build", "gcc-c++", "boost-devel", "openssl-devel",
+            "zlib-devel", "zlib-ng-compat-static", "qt6-qtbase-devel", "qt6-qtbase-private-devel",
+            "qt6-qtsvg-devel", "qt6-qttools-devel", "rb_libtorrent-devel", "desktop-file-utils"],
+    "deb": ["build-essential", "cmake", "ninja-build", "pkg-config", "libboost-dev", "libssl-dev",
+            "zlib1g-dev", "libtorrent-rasterbar-dev", "qt6-base-dev", "qt6-base-private-dev",
+            "qt6-svg-dev", "qt6-tools-dev", "qt6-tools-dev-tools", "qt6-l10n-tools", "libgl-dev",
+            "dpkg-dev", "file"]
+  },
+  "build": "packaging/mcos-build.sh"
+}
