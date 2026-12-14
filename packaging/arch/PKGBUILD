@@ -10,6 +10,8 @@ license=(GPL-2.0-or-later GPL-3.0-or-later)
 depends=(qt6-base qt6-svg libtorrent-rasterbar openssl zlib hicolor-icon-theme
          python python-pyqt6 python-cryptography)
 makedepends=(cmake ninja boost qt6-tools)
+# one package per release: the MCOS Store expects exactly one Arch package
+options=(!debug)
 optdepends=('xdg-user-dirs: saves downloads in your Downloads folder')
 
 build() {
