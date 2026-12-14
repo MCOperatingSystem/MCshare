@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=MC Share Backup buddies (background)
+Comment=Keeps Minecraft worlds backed up with your backup buddies
+Exec=mc-share-buddies --background
+Icon=folder-sync
+NoDisplay=true
+Terminal=false
+X-KDE-autostart-phase=2
+X-GNOME-Autostart-enabled=true

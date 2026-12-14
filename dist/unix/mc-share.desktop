@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=MC Share
+GenericName=Download and share
+Comment=Download and share files with torrents, the easy way
+Exec=mc-share %U
+Icon=folder-publicshare
+Categories=Network;FileTransfer;P2P;Qt;
+Keywords=torrent;magnet;share;download;bittorrent;qbittorrent;
+MimeType=x-scheme-handler/magnet;application/x-bittorrent;
+StartupNotify=false
+StartupWMClass=mc-share
+Terminal=false
