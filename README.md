@@ -12,8 +12,8 @@ README is in [README.qBittorrent.md](README.qBittorrent.md), and it's GPL like q
 - **Share a file / Share a folder:** you get a link to send, with a Copy button. MC Share
   asks first, never shares hidden files, and refuses to share your whole home folder, system
   folders or hidden settings folders (where passwords and keys live).
-- **Simple mode is the default:** just the list of your downloads and shares (name, size,
-  progress, status, speed, time left) and plain buttons. Right-click has only Open folder,
+- **One window, three tabs:** Downloads, Shared by me (with upload speed and how many people
+  are getting it) and Backup buddies. Simple mode is the default: plain buttons, no settings. Right-click has only Open folder,
   Copy link and Remove; Remove keeps the files unless you tick the box.
 - Everything keeps going when the window is closed (it stays in the tray), there's no
   waiting line, and shared things stay shared until you remove them.
@@ -28,7 +28,9 @@ themselves. Only world files (level.dat, regions, player data, stats, advancemen
 datapacks) from the MCOS launcher, Prism, ATLauncher, MultiMC and `~/.minecraft`; nothing
 else can be added, so a password file can't end up on a friend's PC. Encrypted, so your
 buddy can't open them; works when one PC is off (it catches up later); deleted worlds stay
-30 days; a recovery code gets them back on a new PC. See [buddies/](buddies/).
+30 days; a recovery code gets them back on a new PC. It's the Backup buddies tab in MC Share;
+the backups themselves run in a small background service (`mc-share-buddies`) that MC Share
+starts, and that also starts at login once you have a buddy. See [buddies/](buddies/).
 
 ## Install
 

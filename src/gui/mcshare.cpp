@@ -40,7 +40,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
-#include <QProcess>
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -54,6 +53,7 @@
 #include "base/global.h"
 #include "base/profile.h"
 #include "base/settingsstorage.h"
+#include "base/tag.h"
 #include "base/utils/fs.h"
 #include "base/utils/misc.h"
 #include "uithememanager.h"
@@ -203,13 +203,9 @@ QString MCShare::magnetLink(const BitTorrent::TorrentDescriptor &torrentDescr)
     return QString::fromStdString(lt::make_magnet_uri(torrentDescr.ltAddTorrentParams()));
 }
 
-void MCShare::openBackupBuddies(QWidget *parent)
+QString MCShare::sharedTag()
 {
-    if (!QProcess::startDetached(u"mc-share-buddies"_s, {}))
-    {
-        QMessageBox::warning(parent, QObject::tr("Backup buddies")
-                , QObject::tr("Backup buddies isn't installed. Reinstall MC Share from the MCOS Store."));
-    }
+    return u"Shared by me"_s;
 }
 
 void MCShare::share(QWidget *parent, const bool folder)
@@ -296,6 +292,7 @@ void MCShare::share(QWidget *parent, const bool folder)
             .seedingTimeLimit = BitTorrent::NO_SEEDING_TIME_LIMIT,
             .inactiveSeedingTimeLimit = BitTorrent::NO_SEEDING_TIME_LIMIT
         };
+        addParams.tags.insert(Tag(MCShare::sharedTag()));
         BitTorrent::Session::instance()->addTorrent(loadResult.value(), addParams);
 
         auto *dialog = new ShareLinkDialog(name, MCShare::magnetLink(loadResult.value()), result.torrentFilePath, parent);

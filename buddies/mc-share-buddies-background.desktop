@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=MC Share Backup buddies (background)
+Name=MC Share Backup buddies
 Comment=Keeps Minecraft worlds backed up with your backup buddies
 Exec=mc-share-buddies --background
 Icon=folder-sync

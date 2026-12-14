@@ -25,10 +25,6 @@ if (GUI)
         DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications
         COMPONENT data
     )
-    install(FILES ${PROJECT_SOURCE_DIR}/buddies/mc-share-buddies.desktop
-        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications
-        COMPONENT data
-    )
     install(FILES ${PROJECT_SOURCE_DIR}/buddies/mc-share-buddies-background.desktop
         DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/xdg/autostart
         COMPONENT data

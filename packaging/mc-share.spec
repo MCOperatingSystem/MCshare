@@ -43,7 +43,6 @@ qBittorrent's full settings are still there under Advanced mode.
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/mc-share.desktop
-desktop-file-validate %{buildroot}%{_datadir}/applications/mc-share-buddies.desktop
 
 %files
 %license COPYING COPYING.GPLv2 COPYING.GPLv3
@@ -52,5 +51,4 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/mc-share-buddies.desk
 %{_bindir}/mc-share-buddies
 %{_datadir}/mc-share-buddies/
 %{_datadir}/applications/mc-share.desktop
-%{_datadir}/applications/mc-share-buddies.desktop
 %config(noreplace) %{_sysconfdir}/xdg/autostart/mc-share-buddies-background.desktop
