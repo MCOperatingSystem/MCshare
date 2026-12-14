@@ -97,7 +97,7 @@ jobs:
           useradd -m builder
           mkdir /tmp/pkg && cp packaging/arch/PKGBUILD /tmp/pkg/
           sed -i "s/^pkgver=.*/pkgver=$version/" /tmp/pkg/PKGBUILD
-          chown -R builder /tmp/pkg
+          chown -R builder /tmp/pkg "$PWD"   # CMake writes version.h into the sources
           # nodeps: the Python parts are only needed to run it, not to build it
           su builder -c "cd /tmp/pkg && MC_SHARE_SRC='$PWD' makepkg --nodeps --noconfirm"
           mkdir -p out && cp /tmp/pkg/*.pkg.tar.zst out/

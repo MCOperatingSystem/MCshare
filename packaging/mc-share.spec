@@ -12,6 +12,8 @@ BuildRequires:  gcc-c++
 BuildRequires:  boost-devel
 BuildRequires:  openssl-devel
 BuildRequires:  zlib-devel
+# Fedora's zlib CMake files insist the static library exists
+BuildRequires:  %{_libdir}/libz.a
 BuildRequires:  qt6-qtbase-devel
 BuildRequires:  qt6-qtbase-private-devel
 BuildRequires:  qt6-qtsvg-devel
