@@ -1,8 +1,9 @@
-# Tests MC Share and builds it as .rpm (MC OS, Fedora), .deb (Debian, Ubuntu) and Arch
-# package. Every merge to main publishes all three as a new release by itself: the newest
-# release's version with its last number raised (v0.1.0 -> v0.1.1). To start a bigger
-# version, make that release on GitHub's Releases page (e.g. v0.2.0); the packages are
-# added to it. Exactly one .rpm per release: MC-OS Update finds it there.
+# Builds MC Share (qBittorrent fork + Backup buddies) as .rpm (MC OS, Fedora), .deb
+# (Debian 13+, Ubuntu 25.04+) and Arch package. Every merge to main publishes all three
+# as a new release by itself: the newest release's version with its last number raised
+# (v0.1.0 -> v0.1.1). To start a bigger version, make that release on GitHub's Releases
+# page (e.g. v0.2.0); the packages are added to it. Exactly one .rpm per release:
+# MC-OS Update finds it there.
 name: Build
 
 on:
@@ -14,7 +15,6 @@ on:
 permissions:
   contents: write
 
-# merges to main are released one after another, so two never get the same version
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -42,6 +42,17 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Version: $version"
 
+  buddies-tests:
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test Backup buddies (Fedora's libtorrent 2.0)
+        run: |
+          dnf -y install python3 python3-pyqt6 python3-cryptography rb_libtorrent-python3
+          python3 -m py_compile buddies/mc-share-buddies buddies/mcshare/*.py
+          cd buddies && python3 -m unittest discover -s tests -v
+
   rpm:
     needs: version
     runs-on: ubuntu-latest
@@ -52,19 +63,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Tools
-        run: dnf -y install rpm-build rpmdevtools desktop-file-utils python3 python3-pyqt6 python3-cryptography rb_libtorrent-python3
-      - name: Test
         run: |
-          python3 -m py_compile src/mc-share src/mcshare/*.py
-          python3 -m unittest discover -s tests -v
+          dnf -y install rpm-build rpmdevtools 'dnf-command(builddep)'
+          dnf -y builddep packaging/mc-share.spec
       - name: Build the .rpm
         run: |
           version=${{ needs.version.outputs.version }}
           rpmdev-setuptree
           tar --exclude=./.git --exclude=./out --transform "s|^\.|mc-share-$version|" \
               -czf ~/rpmbuild/SOURCES/mc-share-$version.tar.gz .
-          rpmbuild -bb --define "app_version $version" packaging/mc-share.spec
-          mkdir -p out && cp ~/rpmbuild/RPMS/noarch/*.rpm out/
+          rpmbuild -bb --define "app_version $version" --define "debug_package %{nil}" packaging/mc-share.spec
+          mkdir -p out && cp ~/rpmbuild/RPMS/*/mc-share-*.rpm out/
           ls -l out
       - uses: actions/upload-artifact@v4
         with:
@@ -82,13 +91,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build the Arch package
         run: |
-          pacman -Syu --noconfirm --needed base-devel
+          pacman -Syu --noconfirm --needed base-devel cmake ninja boost qt6-base qt6-svg qt6-tools \
+              libtorrent-rasterbar openssl zlib
           version=${{ needs.version.outputs.version }}
           useradd -m builder
           mkdir /tmp/pkg && cp packaging/arch/PKGBUILD /tmp/pkg/
           sed -i "s/^pkgver=.*/pkgver=$version/" /tmp/pkg/PKGBUILD
           chown -R builder /tmp/pkg
-          # nodeps: the Python libraries are only needed to run it, not to pack it
+          # nodeps: the Python parts are only needed to run it, not to build it
           su builder -c "cd /tmp/pkg && MC_SHARE_SRC='$PWD' makepkg --nodeps --noconfirm"
           mkdir -p out && cp /tmp/pkg/*.pkg.tar.zst out/
           ls -l out
@@ -100,12 +110,20 @@ jobs:
   deb:
     needs: version
     runs-on: ubuntu-latest
+    container: debian:trixie
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - name: Build the .deb
         run: |
-          version=${{ needs.version.outputs.version }}
-          packaging/debian/build-deb.sh "$version"
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config \
+              libboost-dev libssl-dev zlib1g-dev libtorrent-rasterbar-dev \
+              qt6-base-dev qt6-base-private-dev qt6-svg-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools \
+              libgl-dev dpkg-dev file
+          packaging/debian/build-deb.sh ${{ needs.version.outputs.version }}
           dpkg-deb -I out/*.deb
       - uses: actions/upload-artifact@v4
         with:
@@ -114,7 +132,7 @@ jobs:
 
   release:
     if: github.event_name == 'push'
-    needs: [version, rpm, arch, deb]
+    needs: [version, buddies-tests, rpm, arch, deb]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -127,11 +145,9 @@ jobs:
         run: |
           ls -l out
           tag=v${{ needs.version.outputs.version }}
-          # a release made on GitHub's Releases page already exists: add the packages to it
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" out/* --repo "$GITHUB_REPOSITORY" --clobber
           else
-            # (the tag is made by GitHub's own token, which doesn't start this workflow again)
             gh release create "$tag" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "MC Share $tag" --generate-notes --latest
           fi

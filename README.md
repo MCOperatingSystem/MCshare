@@ -1,31 +1,45 @@
 # MC Share
 
-Torrents made simple, for MC OS (and any Linux with KDE, GNOME and others).
+Torrents made easy, for MC OS (and other Linux systems). MC Share is a fork of
+[qBittorrent](https://github.com/qbittorrent/qBittorrent) 5.3.1, with **Backup buddies** for
+Minecraft worlds. All the credit for the torrent client goes to the qBittorrent team; their
+README is in [README.qBittorrent.md](README.qBittorrent.md), and it's GPL like qBittorrent.
 
-- **Click a magnet link or a .torrent file:** you see what it is, where it goes, and one **Download** button. That's all.
-- **Share:** pick a file or a folder and you get a link to send. People download it from your PC while MC Share runs.
-- **Backup buddies:** pair with a friend and your Minecraft worlds are kept on their PC, and theirs on yours, by themselves.
+## Made so nobody can mess it up
 
-## Backup buddies
+- **Click a magnet link or a .torrent file:** you see what it is, how big it is, where it
+  goes, and one **Download** button. That's all.
+- **Share a file / Share a folder:** you get a link to send, with a Copy button. MC Share
+  asks first, never shares hidden files, and refuses to share your whole home folder, system
+  folders or hidden settings folders (where passwords and keys live).
+- **Simple mode is the default:** just the list of your downloads and shares (name, size,
+  progress, status, speed, time left) and plain buttons. Right-click has only Open folder,
+  Copy link and Remove; Remove keeps the files unless you tick the box.
+- Everything keeps going when the window is closed (it stays in the tray), there's no
+  waiting line, and shared things stay shared until you remove them.
+- **Advanced mode** (MC Share menu) brings back every qBittorrent setting, after a warning.
+- MC Share has its own settings (`~/.config/MC Share`), so a real qBittorrent next to it is
+  left alone.
 
-- Each of you types the other's **buddy code** (Backup buddies tab). Nothing else to set up.
-- **Only Minecraft worlds, by design.** MC Share finds the worlds of the MCOS launcher, Prism Launcher, ATLauncher, MultiMC and the plain `~/.minecraft` itself, and from each world it takes only the files a world is made of (`level.dat`, region files, player data, stats, advancements, datapacks). There is no way to add other files or folders, so a text file with passwords can never end up on a friend's PC, even if it's put in a world folder.
-- **Encrypted.** Your buddy only gets encrypted files (AES-256-GCM) that they can't open.
-- **When a PC is off**, nothing is lost: the newest backup goes over the next time both PCs are on, and your buddy keeps the last full copy until then. If none of your buddies has picked up your worlds for a week, MC Share tells you.
-- A world you delete stays in the backup for 30 days. **Put back** adds a copy next to your worlds; nothing is overwritten.
-- **New PC?** "Get my worlds back on a new PC" with your **recovery code** (write it down) and a buddy's code.
-- Each buddy can use up to 50 GB on your PC (changeable).
+## Backup buddies (Minecraft worlds only)
 
-How it works: each PC seeds its encrypted world files as a torrent and puts a small signed note in the BitTorrent DHT (BEP 44) saying which torrent is newest; the buddy answers with its own signed note saying which one it has. No server of anyone's is involved.
+Pair with a friend: your Minecraft worlds are kept on their PC, and theirs on yours, by
+themselves. Only world files (level.dat, regions, player data, stats, advancements,
+datapacks) from the MCOS launcher, Prism, ATLauncher, MultiMC and `~/.minecraft`; nothing
+else can be added, so a password file can't end up on a friend's PC. Encrypted, so your
+buddy can't open them; works when one PC is off (it catches up later); deleted worlds stay
+30 days; a recovery code gets them back on a new PC. See [buddies/](buddies/).
 
 ## Install
 
-Get it in the **MCOS Store**, or from the [releases](https://github.com/MCOperatingSystem/MCshare/releases): `.pkg.tar.zst` (Arch), `.rpm` (MC OS, Fedora), `.deb` (Debian, Ubuntu). It needs Python 3, PyQt6, libtorrent's Python bindings and python-cryptography.
+MCOS Store, or the [releases](https://github.com/MCOperatingSystem/MCshare/releases):
+`.pkg.tar.zst` (Arch), `.rpm` (MC OS, Fedora), `.deb` (Debian 13+, Ubuntu 25.04+).
 
-## Releases
+## Building
 
-Every merge to `main` publishes a release by itself (the newest version's last number + 1). For a bigger step, make the release (e.g. `v0.2.0`) on GitHub's Releases page; the packages are added to it.
+`cmake -B build -G Ninja -DGUI=ON -DWEBUI=OFF && cmake --build build` (see INSTALL for
+qBittorrent's requirements). Every merge to `main` publishes a release by itself.
 
 ## Icon
 
-MC Share uses the theme's `folder-publicshare` icon until it has its own.
+MC Share uses the desktop theme's `folder-publicshare` icon until it has its own.
