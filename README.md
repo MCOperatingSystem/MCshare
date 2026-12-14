@@ -45,3 +45,8 @@ qBittorrent's requirements). Every merge to `main` publishes a release by itself
 ## Icon
 
 MC Share uses the desktop theme's `folder-publicshare` icon until it has its own.
+
+## Build from source (MCOS Store)
+
+`mcos-build.json` lists the build tools per system, and `packaging/mcos-build.sh` builds the
+package (the MCOS Store's Advanced mode "Build from source" runs it; CI uses it too).

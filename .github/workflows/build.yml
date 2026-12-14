@@ -66,18 +66,14 @@ jobs:
         run: |
           dnf -y install rpm-build rpmdevtools 'dnf-command(builddep)'
           dnf -y builddep packaging/mc-share.spec
-          # Fedora's zlib CMake files name a static libz.a that no package ships; MC Share
-          # links the shared one, CMake only checks that the file is there
-          [ -e /usr/lib64/libz.a ] || touch /usr/lib64/libz.a
+          # Fedora's zlib CMake files name the static libz.a; MC Share links the shared one,
+          # CMake only checks that the file is there (same deps as mcos-build.json)
+          dnf -y install zlib-ng-compat-static
       - name: Build the .rpm
         run: |
           version=${{ needs.version.outputs.version }}
-          rpmdev-setuptree
-          tar --exclude=./.git --exclude=./out --transform "s|^\.|mc-share-$version|" \
-              -czf ~/rpmbuild/SOURCES/mc-share-$version.tar.gz .
-          rpmbuild -bb --define "app_version $version" --define "debug_package %{nil}" packaging/mc-share.spec
-          mkdir -p out && cp ~/rpmbuild/RPMS/*/mc-share-*.rpm out/
-          ls -l out
+          # the same script the MCOS Store's "Build from source" runs
+          MCOS_SYSTEM=rpm MCOS_VERSION=$version MCOS_OUT=$PWD/out packaging/mcos-build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: mc-share-rpm
@@ -126,12 +122,13 @@ jobs:
               libboost-dev libssl-dev zlib1g-dev libtorrent-rasterbar-dev \
               qt6-base-dev qt6-base-private-dev qt6-svg-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools \
               libgl-dev dpkg-dev file
-          packaging/debian/build-deb.sh ${{ needs.version.outputs.version }}
-          dpkg-deb -I out/*.deb
+          MCOS_SYSTEM=deb MCOS_VERSION=${{ needs.version.outputs.version }} MCOS_OUT=$PWD/dist \
+              packaging/mcos-build.sh
+          dpkg-deb -I dist/*.deb
       - uses: actions/upload-artifact@v4
         with:
           name: mc-share-deb
-          path: out/*.deb
+          path: dist/*.deb
 
   release:
     if: github.event_name == 'push'
