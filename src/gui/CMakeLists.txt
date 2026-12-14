@@ -43,6 +43,7 @@ add_library(qbt_gui STATIC
     # headers
     aboutdialog.h
     addnewtorrentdialog.h
+    buddieswidget.h
     mcshare.h
     addtorrentparamswidget.h
     advancedsettings.h
@@ -155,6 +156,7 @@ add_library(qbt_gui STATIC
     # sources
     aboutdialog.cpp
     addnewtorrentdialog.cpp
+    buddieswidget.cpp
     mcshare.cpp
     addtorrentparamswidget.cpp
     advancedsettings.cpp

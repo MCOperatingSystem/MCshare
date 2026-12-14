@@ -40,6 +40,7 @@
 
 class QCloseEvent;
 class QComboBox;
+class QLabel;
 class QFileSystemWatcher;
 class QSplitter;
 class QString;
@@ -251,6 +252,7 @@ private:
     LineEdit *m_columnFilterEdit = nullptr;
     QAction *m_columnFilterAction = nullptr;
     QComboBox *m_columnFilterComboBox = nullptr;
+    QLabel *m_columnFilterLabel = nullptr;
     // Widgets
     QAction *m_queueSeparator = nullptr;
     QAction *m_queueSeparatorMenu = nullptr;

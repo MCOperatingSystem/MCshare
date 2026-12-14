@@ -51,9 +51,11 @@ namespace MCShare
 
     // pick a file (or folder), check it's safe to share, make the torrent, seed it, show the link
     void share(QWidget *parent, bool folder);
-    void openBackupBuddies(QWidget *parent);
 
     QString magnetLink(const BitTorrent::TorrentDescriptor &torrentDescr);
+
+    // the tag on everything made with Share, for the "Shared by me" tab
+    QString sharedTag();
 }
 
 class SimpleAddTorrentDialog final : public QDialog

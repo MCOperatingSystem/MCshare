@@ -1,392 +1,138 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-# MC Share's Backup buddies: your Minecraft worlds kept on a friend's PC, theirs on yours.
-# (Torrents themselves are MC Share's main window, the qBittorrent-based part.)
+# MC Share's Backup buddies service: keeps your Minecraft worlds on a friend's PC, and
+# theirs on yours. It has no window of its own: MC Share's "Backup buddies" tab shows it
+# and controls it through a local socket (JSON, one request per connection).
 #
-#   mc-share-buddies               the Backup buddies window
-#   mc-share-buddies --background  started at login: keeps backing up, no window
+#   mc-share-buddies --service     started by MC Share: runs until logout
+#   mc-share-buddies --background  started at login: runs only if you have buddies
+#   mc-share-buddies               opens MC Share
 #
-# Only one runs per user; starting it again shows the running one's window.
+# Only one runs per user.
 
+import json
 import os
+import shutil
+import subprocess
 import sys
-import time
 
 sys.path.insert(0, os.environ.get("MC_SHARE_LIB", "/usr/share/mc-share-buddies"))
 from mcshare import keys  # noqa: E402
 from mcshare.buddies import Buddies, _size  # noqa: E402
 from mcshare.engine import Engine  # noqa: E402
 
-from PyQt6.QtCore import Qt, QTimer  # noqa: E402
-from PyQt6.QtGui import QFont, QGuiApplication, QIcon  # noqa: E402
+from PyQt6.QtCore import QCoreApplication, QTimer  # noqa: E402
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
-from PyQt6.QtWidgets import (  # noqa: E402
-    QApplication, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout,
-    QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox,
-    QPushButton, QScrollArea, QSpinBox, QSystemTrayIcon, QVBoxLayout, QWidget,
-)
 
-APP_NAME = "MC Share Backup buddies"
-ICON = "folder-sync"   # a theme icon until MC OS has its own
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "mc-share")
 SOCKET = f"mc-share-buddies-{os.getuid()}"
 
 
-def big(button, size=13):
-    f = button.font()
-    f.setPointSize(size)
-    f.setBold(True)
-    button.setFont(f)
-    button.setMinimumHeight(44)
-    return button
-
-
-def title_label(text, size=15):
-    lab = QLabel(text)
-    f = lab.font()
-    f.setPointSize(size)
-    f.setBold(True)
-    lab.setFont(f)
-    lab.setWordWrap(True)
-    return lab
-
-
-def wrap(text):
-    lab = QLabel(text)
-    lab.setWordWrap(True)
-    return lab
-
-
-def clear(layout):
-    while layout.count():
-        item = layout.takeAt(0)
-        if item.widget():
-            item.widget().deleteLater()
-        elif item.layout():
-            clear(item.layout())
-
-
-# ---- the window ----------------------------------------------------------------------
-
-
-class MainWindow(QMainWindow):
-    def __init__(self, app):
-        super().__init__()
-        self.app = app
-        self.setWindowTitle(APP_NAME)
-        self.setWindowIcon(QIcon.fromTheme(ICON))
-        self.resize(760, 640)
-        self.setCentralWidget(self.buddies_tab())
-        self.timer = QTimer(self, interval=2000, timeout=self.refresh_buddies)
-        self.timer.start()
-        app.buddies.listeners.append(self.refresh_buddies)
-        self.refresh_buddies()
-
-    # Backup buddies
-
-    def buddies_tab(self):
-        w = QWidget()
-        outer = QVBoxLayout(w)
-        inner = QWidget()
-        lay = QVBoxLayout(inner)
-        lay.setAlignment(Qt.AlignmentFlag.AlignTop)
-        lay.addWidget(title_label("Backup buddies"))
-        lay.addWidget(wrap(
-            "Pair up with a friend: your Minecraft worlds are kept on their PC, and theirs on yours. "
-            "It happens by itself whenever both PCs are on. Only Minecraft worlds are sent, never "
-            "other files, and they're encrypted: your buddy can't open them."))
-        code_row = QHBoxLayout()
-        self.code = QLineEdit(self.app.buddies.identity.buddy_code)
-        self.code.setReadOnly(True)
-        self.code.setFont(QFont("monospace"))
-        copy = QPushButton(QIcon.fromTheme("edit-copy"), "Copy")
-        copy.clicked.connect(lambda: (QGuiApplication.clipboard().setText(self.code.text()),
-                                      copy.setText("Copied")))
-        code_row.addWidget(QLabel("Your buddy code:"))
-        code_row.addWidget(self.code, 1)
-        code_row.addWidget(copy)
-        lay.addLayout(code_row)
-        add = big(QPushButton(QIcon.fromTheme("list-add-user"), "Add a buddy…"))
-        add.clicked.connect(self.add_buddy)
-        lay.addWidget(add)
-        self.buddy_box = QVBoxLayout()
-        lay.addLayout(self.buddy_box)
-        lay.addSpacing(8)
-        self.worlds_title = title_label("Your backed up worlds", 12)
-        lay.addWidget(self.worlds_title)
-        self.worlds_box = QVBoxLayout()
-        lay.addLayout(self.worlds_box)
-        lay.addSpacing(8)
-        self.busy = QLabel()
-        lay.addWidget(self.busy)
-        row = QHBoxLayout()
-        now = QPushButton(QIcon.fromTheme("view-refresh"), "Back up now")
-        now.clicked.connect(self.app.buddies.check_now)
-        rec = QPushButton(QIcon.fromTheme("dialog-password"), "Recovery code…")
-        rec.clicked.connect(self.show_recovery)
-        newpc = QPushButton(QIcon.fromTheme("document-revert"), "Get my worlds back on a new PC…")
-        newpc.clicked.connect(self.recover)
-        row.addWidget(now)
-        row.addWidget(rec)
-        row.addWidget(newpc)
-        row.addStretch()
-        lay.addLayout(row)
-        room = QHBoxLayout()
-        room.addWidget(QLabel("Room for each buddy's worlds on this PC:"))
-        self.quota = QSpinBox()
-        self.quota.setRange(1, 10000)
-        self.quota.setSuffix(" GB")
-        self.quota.setValue(int(self.app.buddies.state.get("quota_gb", 50)))
-        self.quota.valueChanged.connect(self.set_quota)
-        room.addWidget(self.quota)
-        room.addStretch()
-        lay.addLayout(room)
-        area = QScrollArea()
-        area.setWidgetResizable(True)
-        area.setFrameShape(QFrame.Shape.NoFrame)
-        area.setWidget(inner)
-        outer.addWidget(area)
-        return w
-
-    def set_quota(self, v):
-        self.app.buddies.state["quota_gb"] = v
-        self.app.buddies.save()
-
-    def refresh_buddies(self):
-        bud = self.app.buddies
-        clear(self.buddy_box)
-        if not bud.buddies:
-            self.buddy_box.addWidget(wrap("No buddies yet. Send your buddy code to a friend who has "
-                                          "MC Share, and add theirs."))
-        for b in bud.buddies:
-            card = QFrame()
-            card.setFrameShape(QFrame.Shape.StyledPanel)
-            cl = QVBoxLayout(card)
-            top = QHBoxLayout()
-            top.addWidget(title_label(b["name"], 12), 1)
-            menu_btn = QPushButton("More")
-            menu = QMenu(menu_btn)
-            menu.addAction("Rename…", lambda k=b["key"]: self.rename_buddy(k))
-            menu.addAction("Remove buddy…", lambda k=b["key"]: self.remove_buddy(k))
-            menu_btn.setMenu(menu)
-            top.addWidget(menu_btn)
-            cl.addLayout(top)
-            cl.addWidget(wrap("Your worlds: " + bud.my_status(b)))
-            cl.addWidget(wrap(f"{b['name']}'s worlds: " + bud.their_status(b)))
-            self.buddy_box.addWidget(card)
-        clear(self.worlds_box)
-        worlds = bud.backed_up_worlds()
-        self.worlds_title.setVisible(bool(worlds))
-        for e in worlds:
-            row = QHBoxLayout()
-            gone = "  (deleted on this PC, kept 30 days)" if e.get("gone") else ""
-            when = time.strftime("%d %b %H:%M", time.localtime(e["time"]))
-            row.addWidget(QLabel(f"{e['label']}  ·  {_size(e['size'])}  ·  {when}{gone}"), 1)
-            put = QPushButton(QIcon.fromTheme("document-revert"), "Put back")
-            put.setToolTip("Adds a copy of the backed up world next to your worlds. Nothing is overwritten.")
-            put.clicked.connect(lambda _c, wid=e["id"]: self.put_back(wid))
-            row.addWidget(put)
-            self.worlds_box.addLayout(row)
-        restoring = bud.restore_progress()
-        self.busy.setText(restoring or bud.busy_text or (bud.state["own"].get("error") or ""))
-
-    def add_buddy(self):
-        d = QDialog(self)
-        d.setWindowTitle("Add a buddy")
-        form = QFormLayout(d)
-        name = QLineEdit()
-        name.setPlaceholderText("Their name")
-        code = QLineEdit()
-        code.setPlaceholderText("Their buddy code")
-        form.addRow(wrap("Ask your friend for the buddy code in their MC Share (Backup buddies tab). "
-                         "They add yours too."))
-        form.addRow("Name:", name)
-        form.addRow("Buddy code:", code)
-        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        bb.button(QDialogButtonBox.StandardButton.Ok).setText("Add buddy")
-        form.addRow(bb)
-        bb.rejected.connect(d.reject)
-
-        def ok():
-            try:
-                self.app.buddies.add_buddy(name.text(), code.text())
-            except keys.BadCode as e:
-                QMessageBox.warning(d, "Add a buddy", str(e))
-                return
-            d.accept()
-        bb.accepted.connect(ok)
-        d.exec()
-
-    def rename_buddy(self, key):
-        b = self.app.buddies.buddy(key)
-        text, ok = QInputDialog.getText(self, "Rename", "Name:", text=b["name"])
-        if ok:
-            self.app.buddies.rename_buddy(key, text)
-
-    def remove_buddy(self, key):
-        b = self.app.buddies.buddy(key)
-        if QMessageBox.question(
-                self, "Remove buddy",
-                f"Stop being backup buddies with {b['name']}? {b['name']}'s worlds are deleted "
-                f"from this PC, and yours stop going to {b['name']}'s PC.") == QMessageBox.StandardButton.Yes:
-            self.app.buddies.remove_buddy(key)
-
-    def put_back(self, wid):
-        try:
-            where = self.app.buddies.restore_world(wid)
-        except Exception as e:  # noqa: BLE001
-            QMessageBox.warning(self, "Put back", f"Couldn't put the world back: {e}")
-            return
-        QMessageBox.information(self, "Put back", f"The world is back, as a copy:\n{where}")
-
-    def show_recovery(self):
-        QMessageBox.information(
-            self, "Recovery code",
-            "If this PC breaks, this code gets your worlds back from a buddy on a new PC. "
-            "Write it down and keep it somewhere safe. Anyone with it can open your backups.\n\n"
-            + self.app.buddies.identity.recovery_code)
-
-    def recover(self):
-        d = QDialog(self)
-        d.setWindowTitle("Get my worlds back")
-        form = QFormLayout(d)
-        form.addRow(wrap("Type your recovery code from your old PC, and the buddy code of a friend "
-                         "who kept your worlds. Their PC has to be on with MC Share running."))
-        rec = QLineEdit()
-        name = QLineEdit()
-        code = QLineEdit()
-        form.addRow("Your recovery code:", rec)
-        form.addRow("Buddy's name:", name)
-        form.addRow("Buddy's code:", code)
-        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        bb.button(QDialogButtonBox.StandardButton.Ok).setText("Get my worlds")
-        form.addRow(bb)
-        bb.rejected.connect(d.reject)
-
-        def ok():
-            try:
-                keys.decode_code(rec.text())
-                keys.decode_code(code.text())
-            except keys.BadCode as e:
-                QMessageBox.warning(d, "Get my worlds back", str(e))
-                return
-            if keys.decode_code(rec.text()) != self.app.buddies.identity.seed and self.app.buddies.buddies:
-                if QMessageBox.question(
-                        d, "Get my worlds back",
-                        "This PC becomes your old PC for backups (same buddy code). "
-                        "Go on?") != QMessageBox.StandardButton.Yes:
-                    return
-            self.app.buddies.recover(rec.text(), name.text(), code.text())
-            self.code.setText(self.app.buddies.identity.buddy_code)
-            d.accept()
-        bb.accepted.connect(ok)
-        d.exec()
-
-    def closeEvent(self, e):
-        self.app.window = None
-        self.app.buddies.listeners.remove(self.refresh_buddies)
-        super().closeEvent(e)
-        self.app.maybe_quit()
-
-
-# ---- the app -------------------------------------------------------------------------
-
-
-class App:
-    def __init__(self, qapp, background):
+class Service:
+    def __init__(self, qapp, service_mode):
         self.qapp = qapp
+        self.service_mode = service_mode
         os.makedirs(DATA_DIR, exist_ok=True)
         self.engine = Engine(DATA_DIR, listen_port=6891)
         self.buddies = Buddies(self.engine, DATA_DIR)
-        self.window = None
-        self.tray = None
-        if QSystemTrayIcon.isSystemTrayAvailable():
-            self.tray = QSystemTrayIcon(QIcon.fromTheme(ICON))
-            self.tray.setToolTip(APP_NAME)
-            menu = QMenu()
-            menu.addAction("Open Backup buddies", self.show_window)
-            menu.addSeparator()
-            menu.addAction("Quit", self.quit)
-            self.tray.setContextMenu(menu)
-            self.tray.activated.connect(lambda r: self.show_window()
-                                        if r == QSystemTrayIcon.ActivationReason.Trigger else None)
-            self.tray.show()
-        self.pump_timer = QTimer(interval=500, timeout=self.pump)
-        self.pump_timer.start()
-        self.tick_timer = QTimer(interval=60_000, timeout=self.tick)
-        self.tick_timer.start()
-        self.save_timer = QTimer(interval=5 * 60_000, timeout=self.engine.save)
-        self.save_timer.start()
-        QTimer.singleShot(5000, self.tick)
+        self.notices = []
+        self.timers = [QTimer(interval=500, timeout=self.pump),
+                       QTimer(interval=60_000, timeout=self.buddies.tick),
+                       QTimer(interval=5 * 60_000, timeout=self.engine.save)]
+        for t in self.timers:
+            t.start()
+        QTimer.singleShot(3000, self.buddies.tick)
         self.server = QLocalServer()
         QLocalServer.removeServer(SOCKET)
+        self.server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         self.server.listen(SOCKET)
         self.server.newConnection.connect(self._incoming)
         qapp.aboutToQuit.connect(self.engine.close)
 
-    def busy(self):
-        """Anything that keeps MC Share running without a window?"""
-        return bool(self.buddies.buddies or self.buddies.state.get("restoring"))
-
-    def maybe_quit(self):
-        if self.window is None and not self.busy():
-            self.quit()
-
-    def quit(self):
-        self.qapp.exit(0)
-
     def pump(self):
         self.engine.pump()
-        while self.buddies.notices:
-            t, text = self.buddies.notices.pop(0)
-            self.notify(t, text)
-
-    def tick(self):
-        self.buddies.tick()
-
-    def notify(self, title, text):
-        if self.tray:
-            self.tray.showMessage(title, text, QIcon.fromTheme(ICON))
+        self.notices += self.buddies.notices
+        self.buddies.notices.clear()
 
     def _incoming(self):
         sock = self.server.nextPendingConnection()
-        sock.waitForReadyRead(2000)
-        args = bytes(sock.readAll()).decode("utf-8", "replace").split("\0")
-        sock.close()
-        self.handle_args([a for a in args if a])
-
-    def handle_args(self, args):
-        if "--background" not in args:
-            self.show_window()
-
-    def show_window(self):
-        if self.window is None:
-            self.window = MainWindow(self)
-        self.window.show()
-        self.window.raise_()
-        self.window.activateWindow()
-
-def main():
-    args = sys.argv[1:]
-    # already running? hand it the link
-    sock = QLocalSocket()
-    sock.connectToServer(SOCKET)
-    if sock.waitForConnected(500):
-        sock.write("\0".join(args or ["--show"]).encode())
+        data = b""
+        while sock.waitForReadyRead(2000):
+            data += bytes(sock.readAll())
+            if data.endswith(b"\n"):
+                break
+        try:
+            reply = self.command(json.loads(data or b"{}"))
+        except Exception as e:  # noqa: BLE001 - the window shows the message
+            reply = {"ok": False, "error": str(e)}
+        sock.write(json.dumps(reply).encode() + b"\n")
         sock.flush()
         sock.waitForBytesWritten(2000)
         sock.disconnectFromServer()
+
+    def command(self, req):
+        bud = self.buddies
+        cmd = req.get("cmd", "status")
+        try:
+            if cmd == "add":
+                bud.add_buddy(req.get("name", ""), req.get("code", ""))
+            elif cmd == "remove":
+                bud.remove_buddy(req["key"])
+            elif cmd == "rename":
+                bud.rename_buddy(req["key"], req.get("name", ""))
+            elif cmd == "backup_now":
+                bud.check_now()
+            elif cmd == "quota":
+                bud.state["quota_gb"] = max(1, int(req["gb"]))
+                bud.save()
+            elif cmd == "restore":
+                return {"ok": True, "folder": bud.restore_world(req["id"])}
+            elif cmd == "recovery_code":
+                return {"ok": True, "code": bud.identity.recovery_code}
+            elif cmd == "recover":
+                bud.recover(req["recovery"], req.get("name", ""), req["code"])
+            elif cmd == "quit":
+                QTimer.singleShot(0, self.qapp.quit)
+        except keys.BadCode as e:
+            return {"ok": False, "error": str(e)}
+        return dict(self.status(), ok=True)
+
+    def status(self):
+        bud = self.buddies
+        notices, self.notices = self.notices, []
+        return {
+            "code": bud.identity.buddy_code,
+            "quota_gb": bud.state.get("quota_gb", 50),
+            "busy": bud.busy_text or (bud.state["own"].get("error") or ""),
+            "restore": bud.restore_progress() or "",
+            "buddies": [{"key": b["key"], "name": b["name"], "mine": bud.my_status(b),
+                         "theirs": bud.their_status(b)} for b in bud.buddies],
+            "worlds": [{"id": e["id"], "label": e["label"], "size": _size(e["size"]),
+                        "time": e["time"], "gone": bool(e.get("gone"))} for e in bud.backed_up_worlds()],
+            "notices": notices,
+        }
+
+
+def open_mc_share():
+    exe = shutil.which("mc-share")
+    if exe:
+        subprocess.Popen([exe], start_new_session=True)
+
+
+def main():
+    args = sys.argv[1:]
+    if "--service" not in args and "--background" not in args:
+        open_mc_share()
         return 0
-    qapp = QApplication(sys.argv[:1])
+    sock = QLocalSocket()
+    sock.connectToServer(SOCKET)
+    if sock.waitForConnected(500):
+        return 0   # already running
+    qapp = QCoreApplication(sys.argv[:1])
     qapp.setApplicationName("mc-share-buddies")
-    qapp.setApplicationDisplayName(APP_NAME)
-    qapp.setDesktopFileName("mc-share-buddies")
-    qapp.setWindowIcon(QIcon.fromTheme(ICON))
-    qapp.setQuitOnLastWindowClosed(False)
-    app = App(qapp, "--background" in args)
-    if "--background" in args and not app.busy():
+    service = Service(qapp, "--service" in args)
+    if "--background" in args and not (service.buddies.buddies or service.buddies.state.get("restoring")):
         return 0   # no buddies: don't sit at login doing nothing
-    app.handle_args(args)
     return qapp.exec()
 
 

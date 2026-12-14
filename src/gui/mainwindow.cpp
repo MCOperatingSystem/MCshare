@@ -47,6 +47,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QHeaderView>
+#include <QTabBar>
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QMimeData>
@@ -70,6 +71,7 @@
 #include "base/path.h"
 #include "base/plugins/pluginsengine.h"
 #include "base/preferences.h"
+#include "base/tag.h"
 #include "base/rss/rss_folder.h"
 #include "base/rss/rss_session.h"
 #include "base/utils/foreignapps.h"
@@ -86,6 +88,7 @@
 #include "hidabletabwidget.h"
 #include "interfaces/iguiapplication.h"
 #include "lineedit.h"
+#include "buddieswidget.h"
 #include "mcshare.h"
 #include "optionsdialog.h"
 #include "powermanagement/powermanagement.h"
@@ -273,7 +276,8 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
     columnFilterLayout->setContentsMargins(0, 0, 0, 0);
     columnFilterLayout->addWidget(columnFilterSpacer);
     columnFilterLayout->addWidget(m_columnFilterEdit);
-    columnFilterLayout->addWidget(new QLabel(tr("Filter by:")), 0);
+    m_columnFilterLabel = new QLabel(tr("Filter by:"));
+    columnFilterLayout->addWidget(m_columnFilterLabel, 0);
     columnFilterLayout->addWidget(m_columnFilterComboBox, 0);
 
     m_columnFilterWidget = new QWidget(this);
@@ -575,13 +579,20 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
 
 void MainWindow::setupMCShare(const bool simpleMode)
 {
+    // backups run while MC Share is open (and at login when there are buddies)
+    BuddiesWidget::startService();
+    auto *buddiesWidget = new BuddiesWidget(this);
+    connect(buddiesWidget, &BuddiesWidget::notice, this, [this](const QString &title, const QString &text)
+    {
+        app()->desktopIntegration()->showNotification(title, text);
+    });
+
     auto *shareFile = new QAction(UIThemeManager::instance()->getIcon(u"upload"_s), tr("Share a file..."), this);
     connect(shareFile, &QAction::triggered, this, [this] { MCShare::share(this, false); });
     auto *shareFolder = new QAction(UIThemeManager::instance()->getIcon(u"folder-new"_s), tr("Share a folder..."), this);
     connect(shareFolder, &QAction::triggered, this, [this] { MCShare::share(this, true); });
     auto *buddies = new QAction(UIThemeManager::instance()->getIcon(u"security-high"_s), tr("Backup buddies"), this);
     buddies->setToolTip(tr("Keep your Minecraft worlds safe on a friend's PC"));
-    connect(buddies, &QAction::triggered, this, [this] { MCShare::openBackupBuddies(this); });
     auto *advanced = new QAction(tr("Advanced mode (all of qBittorrent's settings)"), this);
     advanced->setCheckable(true);
     advanced->setChecked(!simpleMode);
@@ -621,11 +632,49 @@ void MainWindow::setupMCShare(const bool simpleMode)
 
     m_ui->toolBar->insertAction(m_ui->actionDelete, shareFile);
     m_ui->toolBar->insertAction(m_ui->actionDelete, shareFolder);
-    m_ui->toolBar->insertAction(m_ui->actionDelete, buddies);
     m_ui->toolBar->insertSeparator(m_ui->actionDelete);
 
     if (!simpleMode)
+    {
+        // advanced mode: Backup buddies is one more tab next to Transfers
+        const int index = m_tabs->addTab(buddiesWidget, UIThemeManager::instance()->getIcon(u"security-high"_s), tr("Backup buddies"));
+        connect(buddies, &QAction::triggered, this, [this, index] { m_tabs->setCurrentIndex(index); });
+        m_ui->toolBar->insertAction(m_ui->actionDelete, buddies);
         return;
+    }
+
+    // simple mode: one window, three tabs you stay in
+    auto *sections = new QTabBar(this);
+    sections->setDocumentMode(true);
+    sections->setExpanding(false);
+    QFont sectionFont = sections->font();
+    sectionFont.setPointSize(sectionFont.pointSize() + 2);
+    sectionFont.setBold(true);
+    sections->setFont(sectionFont);
+    sections->addTab(UIThemeManager::instance()->getIcon(u"download"_s), tr("Downloads"));
+    sections->addTab(UIThemeManager::instance()->getIcon(u"upload"_s), tr("Shared by me"));
+    sections->addTab(UIThemeManager::instance()->getIcon(u"security-high"_s), tr("Backup buddies"));
+    m_ui->centralWidgetLayout->insertWidget(0, sections);
+    m_ui->centralWidgetLayout->addWidget(buddiesWidget);
+    buddiesWidget->hide();
+    m_transferListWidget->applyStatusFilter(0);
+    m_transferListWidget->applyTagFilter(Tag());   // Downloads: everything not made with Share
+    connect(sections, &QTabBar::currentChanged, this, [this, buddiesWidget](const int index)
+    {
+        const bool isBuddies = (index == 2);
+        m_tabs->setVisible(!isBuddies);
+        buddiesWidget->setVisible(isBuddies);
+        for (QAction *action : {m_ui->actionDelete, m_ui->actionStart, m_ui->actionStop, m_ui->actionOpenDestinationFolder})
+            action->setVisible(!isBuddies);
+        m_columnFilterAction->setVisible(!isBuddies);
+        if (index == 0)
+            m_transferListWidget->applyTagFilter(Tag());
+        else if (index == 1)
+            m_transferListWidget->applyTagFilter(Tag(MCShare::sharedTag()));
+    });
+    connect(buddies, &QAction::triggered, sections, [sections] { sections->setCurrentIndex(2); });
+    connect(shareFile, &QAction::triggered, sections, [sections] { sections->setCurrentIndex(1); });
+    connect(shareFolder, &QAction::triggered, sections, [sections] { sections->setCurrentIndex(1); });
 
     // plain words on the buttons that stay
     const auto rename = [](QAction *action, const QString &text, const QString &shortText)
@@ -664,6 +713,7 @@ void MainWindow::setupMCShare(const bool simpleMode)
     m_ui->menuAutoShutdownOnDownloadsCompletion->menuAction()->setVisible(false);
     m_queueSeparator->setVisible(false);
     m_columnFilterComboBox->hide();
+    m_columnFilterLabel->hide();
     m_columnFilterEdit->setPlaceholderText(tr("Search your list..."));
     m_ui->toolBar->setContextMenuPolicy(Qt::PreventContextMenu);
 
@@ -674,7 +724,8 @@ void MainWindow::setupMCShare(const bool simpleMode)
     {
         const bool keep = (column == TransferListModel::TR_NAME) || (column == TransferListModel::TR_SIZE)
                 || (column == TransferListModel::TR_PROGRESS) || (column == TransferListModel::TR_STATUS)
-                || (column == TransferListModel::TR_DLSPEED) || (column == TransferListModel::TR_ETA);
+                || (column == TransferListModel::TR_DLSPEED) || (column == TransferListModel::TR_UPSPEED)
+                || (column == TransferListModel::TR_PEERS) || (column == TransferListModel::TR_ETA);
         header->setSectionHidden(column, !keep);
     }
     header->setContextMenuPolicy(Qt::PreventContextMenu);
