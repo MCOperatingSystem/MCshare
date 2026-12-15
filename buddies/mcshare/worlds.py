@@ -270,16 +270,19 @@ def pack_world(world: World, dest: str, backup_key: bytes, files=None):
         with tarfile.open(fileobj=enc, mode="w|", format=tarfile.PAX_FORMAT) as tar:
             for rel, full, _st in files:
                 try:
+                    # read the whole file first: if Minecraft shrinks it while it's being
+                    # copied, a half-written entry would break every file after it
                     with open(full, "rb") as f:
                         st = os.fstat(f.fileno())
-                        info = tarfile.TarInfo(rel)
-                        info.size = st.st_size
-                        info.mtime = int(st.st_mtime)
-                        info.mode = 0o644
-                        tar.addfile(info, f)
-                except (OSError, tarfile.TarError):
+                        data = f.read()
+                except OSError:
                     # a region file that Minecraft is rewriting right now; it's in the next backup
                     continue
+                info = tarfile.TarInfo(rel)
+                info.size = len(data)
+                info.mtime = int(st.st_mtime)
+                info.mode = 0o644
+                tar.addfile(info, io.BytesIO(data))
         enc.finish()
     os.replace(tmp, dest)
 
