@@ -31,6 +31,7 @@
 #include <libtorrent/magnet_uri.hpp>
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QDir>
 #include <QDirIterator>
@@ -56,6 +57,7 @@
 #include "base/tag.h"
 #include "base/utils/fs.h"
 #include "base/utils/misc.h"
+#include "mcsharelan.h"
 #include "uithememanager.h"
 #include "utils.h"
 
@@ -146,7 +148,7 @@ namespace
     class ShareLinkDialog final : public QDialog
     {
     public:
-        ShareLinkDialog(const QString &name, const QString &link, const Path &torrentFile, QWidget *parent)
+        ShareLinkDialog(const QString &name, const QString &link, const Path &torrentFile, const bool onNetwork, QWidget *parent)
             : QDialog(parent)
         {
             setWindowTitle(tr("Sharing %1").arg(name));
@@ -157,6 +159,12 @@ namespace
             auto *explain = new QLabel(tr("Send this link to anyone. They click it and download it from your PC, as long as MC Share is open."));
             explain->setWordWrap(true);
             layout->addWidget(explain);
+            if (onNetwork)
+            {
+                auto *home = new QLabel(tr("PCs at home on the same Wi-Fi or router also see it in their <b>On my network</b> tab, no link needed."));
+                home->setWordWrap(true);
+                layout->addWidget(home);
+            }
             auto *linkEdit = new QLineEdit(link);
             linkEdit->setReadOnly(true);
             layout->addWidget(linkEdit);
@@ -234,11 +242,19 @@ void MCShare::share(QWidget *parent, const bool folder)
     const QString what = (summary.files == 1)
             ? QObject::tr("%1 (%2)").arg(name, Utils::Misc::friendlyUnit(summary.bytes))
             : QObject::tr("%1: %2 files, %3").arg(name, QString::number(summary.files), Utils::Misc::friendlyUnit(summary.bytes));
-    const auto answer = QMessageBox::question(parent, QObject::tr("Share this?")
+    QMessageBox ask {QMessageBox::Question, QObject::tr("Share this?")
             , QObject::tr("Anyone who gets the link can download:\n\n%1\n\nOnly share things you're OK with others having. Share it?").arg(what)
-            , (QMessageBox::Yes | QMessageBox::Cancel), QMessageBox::Yes);
-    if (answer != QMessageBox::Yes)
+            , (QMessageBox::Yes | QMessageBox::Cancel), parent};
+    ask.setDefaultButton(QMessageBox::Yes);
+    // people at home (same Wi-Fi or router) can then grab it from their "On my network" tab
+    auto *onNetwork = new QCheckBox(QObject::tr("Show it on this network too, so PCs at home can download it without the link"));
+    onNetwork->setChecked(MCShare::isNetworkSharingOn());
+    ask.setCheckBox(onNetwork);
+    if (ask.exec() != QMessageBox::Yes)
         return;
+    const bool showOnNetwork = onNetwork->isChecked();
+    if (showOnNetwork && !MCShare::isNetworkSharingOn())
+        MCShare::setNetworkSharingOn(true);
 
     const Path sharedDir = specialFolderLocation(SpecialFolder::Data) / Path(u"shared"_s);
     Utils::Fs::mkpath(sharedDir);
@@ -269,7 +285,7 @@ void MCShare::share(QWidget *parent, const bool folder)
         QMessageBox::warning(parent, QObject::tr("Couldn't share it"), QObject::tr("Something went wrong: %1").arg(msg));
     });
     QObject::connect(creator, &BitTorrent::TorrentCreator::creationSuccess, progress
-            , [progress, parent, name](const BitTorrent::TorrentCreatorResult &result)
+            , [progress, parent, name, showOnNetwork](const BitTorrent::TorrentCreatorResult &result)
     {
         progress->close();
         const auto loadResult = BitTorrent::TorrentDescriptor::loadFromFile(result.torrentFilePath);
@@ -293,9 +309,11 @@ void MCShare::share(QWidget *parent, const bool folder)
             .inactiveSeedingTimeLimit = BitTorrent::NO_SEEDING_TIME_LIMIT
         };
         addParams.tags.insert(Tag(MCShare::sharedTag()));
+        if (showOnNetwork)
+            addParams.tags.insert(Tag(MCShare::networkTag()));
         BitTorrent::Session::instance()->addTorrent(loadResult.value(), addParams);
 
-        auto *dialog = new ShareLinkDialog(name, MCShare::magnetLink(loadResult.value()), result.torrentFilePath, parent);
+        auto *dialog = new ShareLinkDialog(name, MCShare::magnetLink(loadResult.value()), result.torrentFilePath, showOnNetwork, parent);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->show();
     });
