@@ -21,6 +21,20 @@ README is in [README.qBittorrent.md](README.qBittorrent.md), and it's GPL like q
 - MC Share has its own settings (`~/.config/MC Share`), so a real qBittorrent next to it is
   left alone.
 
+## At home: fast, no internet needed
+
+- **On my network tab**: things other PCs on the same Wi-Fi or router share show up there with a Download
+  button. No link to send around. When you share, "Show it on this network too" is ticked by default; untick it,
+  or right-click a shared item later and pick Hide from PCs on my network. The checkbox at the bottom of the tab
+  turns it off completely.
+- **Pasted links find the PC next door**: every unfinished download asks the home network "who has this?" every
+  15 seconds, and a PC that has it connects straight away. Works with the internet down.
+- **Full speed between PCs at home**: no speed limits for local PCs, and connections MC Share starts use TCP
+  (uTP managed ~15 MB/s on a test LAN; TCP over 200 MB/s). Tested: 1 GB between two PCs in ~4 s, internet off.
+- How: small UDP broadcasts on port 47870, only to and from private network addresses (192.168.x, 10.x, ...).
+  The port is above 1024, so Fedora's default firewall lets it in (BitTorrent's own Local Peer Discovery uses
+  6771, which that firewall blocks).
+
 ## Backup buddies (Minecraft worlds only)
 
 Pair with a friend: your Minecraft worlds are kept on their PC, and theirs on yours, by

@@ -534,7 +534,7 @@ SessionImpl::SessionImpl(QObject *parent)
     , m_outgoingPortsMax(BITTORRENT_SESSION_KEY(u"OutgoingPortsMax"_s), 0)
     , m_UPnPLeaseDuration(BITTORRENT_SESSION_KEY(u"UPnPLeaseDuration"_s), 0)
     , m_peerDSCP(BITTORRENT_SESSION_KEY(u"PeerToS"_s), 0x01)
-    , m_ignoreLimitsOnLAN(BITTORRENT_SESSION_KEY(u"IgnoreLimitsOnLAN"_s), false)
+    , m_ignoreLimitsOnLAN(BITTORRENT_SESSION_KEY(u"IgnoreLimitsOnLAN"_s), true)   // MC Share: PCs at home always go full speed
     , m_includeOverheadInLimits(BITTORRENT_SESSION_KEY(u"IncludeOverheadInLimits"_s), false)
     , m_announceIP(BITTORRENT_SESSION_KEY(u"AnnounceIP"_s))
     , m_announcePort(BITTORRENT_SESSION_KEY(u"AnnouncePort"_s), 0)
@@ -2218,7 +2218,10 @@ lt::settings_pack SessionImpl::loadLTSettings() const
         settingsPack.set_bool(lt::settings_pack::enable_incoming_tcp, true);
         settingsPack.set_bool(lt::settings_pack::enable_outgoing_tcp, true);
         settingsPack.set_bool(lt::settings_pack::enable_incoming_utp, true);
-        settingsPack.set_bool(lt::settings_pack::enable_outgoing_utp, true);
+        // MC Share: connections we start use TCP. libtorrent tries uTP first otherwise, and uTP
+        // tops out around 15 MB/s between PCs at home (measured: TCP ~10x faster on the same LAN).
+        // Peers that connect to us over uTP are still accepted.
+        settingsPack.set_bool(lt::settings_pack::enable_outgoing_utp, false);
         break;
 
     case BTProtocol::TCP:

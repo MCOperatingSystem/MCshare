@@ -61,6 +61,7 @@
 #include "interfaces/iguiapplication.h"
 #include "mainwindow.h"
 #include "mcshare.h"
+#include "mcsharelan.h"
 #include "optionsdialog.h"
 #include "previewselectdialog.h"
 #include "speedlimitdialog.h"
@@ -1195,6 +1196,34 @@ void TransferListWidget::displayListMenu()
         actionCopyMagnetLink->setText(tr("Copy link to send to a friend"));
         listMenu->addAction(actionOpenDestinationFolder);
         listMenu->addAction(actionCopyMagnetLink);
+        // things made with Share: show them in other PCs' "On my network" tab, or stop that
+        const QList<BitTorrent::Torrent *> selected = getSelectedTorrents();
+        const bool allShared = !selected.isEmpty() && std::ranges::all_of(selected, [](const BitTorrent::Torrent *torrent)
+        {
+            return torrent->hasTag(Tag(MCShare::sharedTag()));
+        });
+        if (allShared)
+        {
+            const bool allShown = std::ranges::all_of(selected, [](const BitTorrent::Torrent *torrent)
+            {
+                return torrent->hasTag(Tag(MCShare::networkTag()));
+            });
+            auto *actionNetwork = new QAction(UIThemeManager::instance()->getIcon(u"network-connect"_s)
+                    , (allShown ? tr("Hide from PCs on my network") : tr("Show to PCs on my network")), listMenu);
+            connect(actionNetwork, &QAction::triggered, this, [this, allShown]
+            {
+                for (BitTorrent::Torrent *torrent : getSelectedTorrents())
+                {
+                    if (allShown)
+                        torrent->removeTag(Tag(MCShare::networkTag()));
+                    else
+                        torrent->addTag(Tag(MCShare::networkTag()));
+                }
+                if (!allShown && !MCShare::isNetworkSharingOn())
+                    MCShare::setNetworkSharingOn(true);
+            });
+            listMenu->addAction(actionNetwork);
+        }
         listMenu->addSeparator();
         listMenu->addAction(actionDelete);
         listMenu->popup(QCursor::pos());

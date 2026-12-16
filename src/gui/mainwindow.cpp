@@ -90,6 +90,7 @@
 #include "lineedit.h"
 #include "buddieswidget.h"
 #include "mcshare.h"
+#include "mcsharelan.h"
 #include "optionsdialog.h"
 #include "powermanagement/powermanagement.h"
 #include "properties/peerlistwidget.h"
@@ -587,6 +588,16 @@ void MainWindow::setupMCShare(const bool simpleMode)
         app()->desktopIntegration()->showNotification(title, text);
     });
 
+    // PCs at home find each other: the "On my network" tab and direct LAN connections
+    auto *localNetwork = new MCShare::LocalNetwork(this);
+    auto *networkWidget = new MCShare::LocalNetworkWidget(localNetwork, this);
+    connect(networkWidget, &MCShare::LocalNetworkWidget::downloadRequested, this, [this](const QString &magnet)
+    {
+        app()->addTorrentManager()->addTorrent(magnet);
+    });
+    auto *network = new QAction(UIThemeManager::instance()->getIcon(u"network-server"_s), tr("On my network"), this);
+    network->setToolTip(tr("Download what other PCs at home share, no link needed"));
+
     auto *shareFile = new QAction(UIThemeManager::instance()->getIcon(u"upload"_s), tr("Share a file..."), this);
     connect(shareFile, &QAction::triggered, this, [this] { MCShare::share(this, false); });
     auto *shareFolder = new QAction(UIThemeManager::instance()->getIcon(u"folder-new"_s), tr("Share a folder..."), this);
@@ -623,6 +634,7 @@ void MainWindow::setupMCShare(const bool simpleMode)
     menu->addAction(shareFile);
     menu->addAction(shareFolder);
     menu->addSeparator();
+    menu->addAction(network);
     menu->addAction(buddies);
     menu->addSeparator();
     menu->addAction(advanced);
@@ -636,7 +648,9 @@ void MainWindow::setupMCShare(const bool simpleMode)
 
     if (!simpleMode)
     {
-        // advanced mode: Backup buddies is one more tab next to Transfers
+        // advanced mode: On my network and Backup buddies are more tabs next to Transfers
+        const int networkIndex = m_tabs->addTab(networkWidget, UIThemeManager::instance()->getIcon(u"network-server"_s), tr("On my network"));
+        connect(network, &QAction::triggered, this, [this, networkIndex] { m_tabs->setCurrentIndex(networkIndex); });
         const int index = m_tabs->addTab(buddiesWidget, UIThemeManager::instance()->getIcon(u"security-high"_s), tr("Backup buddies"));
         connect(buddies, &QAction::triggered, this, [this, index] { m_tabs->setCurrentIndex(index); });
         m_ui->toolBar->insertAction(m_ui->actionDelete, buddies);
@@ -653,26 +667,33 @@ void MainWindow::setupMCShare(const bool simpleMode)
     sections->setFont(sectionFont);
     sections->addTab(UIThemeManager::instance()->getIcon(u"download"_s), tr("Downloads"));
     sections->addTab(UIThemeManager::instance()->getIcon(u"upload"_s), tr("Shared by me"));
+    sections->addTab(UIThemeManager::instance()->getIcon(u"network-server"_s), tr("On my network"));
     sections->addTab(UIThemeManager::instance()->getIcon(u"security-high"_s), tr("Backup buddies"));
     m_ui->centralWidgetLayout->insertWidget(0, sections);
+    m_ui->centralWidgetLayout->addWidget(networkWidget);
     m_ui->centralWidgetLayout->addWidget(buddiesWidget);
+    networkWidget->hide();
     buddiesWidget->hide();
     m_transferListWidget->applyStatusFilter(0);
     m_transferListWidget->applyTagFilter(Tag());   // Downloads: everything not made with Share
-    connect(sections, &QTabBar::currentChanged, this, [this, buddiesWidget](const int index)
+    connect(sections, &QTabBar::currentChanged, this, [this, networkWidget, buddiesWidget](const int index)
     {
-        const bool isBuddies = (index == 2);
-        m_tabs->setVisible(!isBuddies);
-        buddiesWidget->setVisible(isBuddies);
+        const bool isList = (index == 0) || (index == 1);
+        m_tabs->setVisible(isList);
+        networkWidget->setVisible(index == 2);
+        buddiesWidget->setVisible(index == 3);
         for (QAction *action : {m_ui->actionDelete, m_ui->actionStart, m_ui->actionStop, m_ui->actionOpenDestinationFolder})
-            action->setVisible(!isBuddies);
-        m_columnFilterAction->setVisible(!isBuddies);
+            action->setVisible(isList);
+        m_columnFilterAction->setVisible(isList);
         if (index == 0)
             m_transferListWidget->applyTagFilter(Tag());
         else if (index == 1)
             m_transferListWidget->applyTagFilter(Tag(MCShare::sharedTag()));
     });
-    connect(buddies, &QAction::triggered, sections, [sections] { sections->setCurrentIndex(2); });
+    connect(network, &QAction::triggered, sections, [sections] { sections->setCurrentIndex(2); });
+    connect(buddies, &QAction::triggered, sections, [sections] { sections->setCurrentIndex(3); });
+    // the Download dialog for something from "On my network": the download shows up under Downloads
+    connect(networkWidget, &MCShare::LocalNetworkWidget::downloadRequested, sections, [sections] { sections->setCurrentIndex(0); });
     connect(shareFile, &QAction::triggered, sections, [sections] { sections->setCurrentIndex(1); });
     connect(shareFolder, &QAction::triggered, sections, [sections] { sections->setCurrentIndex(1); });
 
