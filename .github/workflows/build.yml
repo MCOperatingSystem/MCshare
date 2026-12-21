@@ -2,8 +2,8 @@
 # (Debian 13+, Ubuntu 25.04+) and Arch package. Every merge to main publishes all three
 # as a new release by itself: the newest release's version with its last number raised
 # (v0.1.0 -> v0.1.1). To start a bigger version, make that release on GitHub's Releases
-# page (e.g. v0.2.0); the packages are added to it. Exactly one .rpm per release:
-# MC-OS Update finds it there.
+# page (e.g. v0.2.0); the packages are added to it. Each package is made for Intel/AMD
+# (x86_64) and ARM (aarch64) computers: one .rpm of each, MC-OS Update picks its own.
 name: Build
 
 on:
@@ -55,7 +55,14 @@ jobs:
 
   rpm:
     needs: version
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
     container: fedora:latest
     defaults:
       run:
@@ -76,7 +83,7 @@ jobs:
           MCOS_SYSTEM=rpm MCOS_VERSION=$version MCOS_OUT=$PWD/out packaging/mcos-build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: mc-share-rpm
+          name: mc-share-rpm-${{ matrix.arch }}
           path: out/*.rpm
 
   arch:
@@ -106,9 +113,39 @@ jobs:
           name: mc-share-arch
           path: out/*.pkg.tar.zst
 
+  # Arch Linux ARM: same steps as the Arch package, in Arch Linux ARM's own system
+  arch-arm:
+    needs: version
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Arch package
+        run: |
+          mkdir -p out
+          packaging/arch/arch-arm.sh '
+            pacman -S --noconfirm --needed cmake ninja boost qt6-base qt6-svg qt6-tools \
+                libtorrent-rasterbar openssl zlib
+            useradd -m builder
+            cp -r /src /tmp/src && chown -R builder /tmp/src
+            su builder -c "cd /tmp/src && MCOS_SYSTEM=pacman \
+                MCOS_VERSION=${{ needs.version.outputs.version }} MCOS_OUT=/tmp/src/arm-out packaging/mcos-build.sh"
+            cp /tmp/src/arm-out/*.pkg.tar.zst out/'
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc-share-arch-aarch64
+          path: out/*.pkg.tar.zst
+
   deb:
     needs: version
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
     container: debian:trixie
     defaults:
       run:
@@ -127,12 +164,12 @@ jobs:
           dpkg-deb -I dist/*.deb
       - uses: actions/upload-artifact@v4
         with:
-          name: mc-share-deb
+          name: mc-share-deb-${{ matrix.arch }}
           path: dist/*.deb
 
   release:
     if: github.event_name == 'push'
-    needs: [version, buddies-tests, rpm, arch, deb]
+    needs: [version, buddies-tests, rpm, arch, arch-arm, deb]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
