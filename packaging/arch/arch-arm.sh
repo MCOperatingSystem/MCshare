@@ -27,4 +27,5 @@ docker run --rm -v "$PWD:/src" -w /src arch-linux-arm bash -euo pipefail -c '
     pacman-key --init && pacman-key --populate archlinuxarm
     pacman -R --noconfirm linux-aarch64 linux-firmware >/dev/null 2>&1 || true
     pacman -Syu --noconfirm --needed base-devel
+    export PKGEXT=.pkg.tar.zst   # (theirs is .xz; the MCOS Store looks for .zst, like Arch makes)
     '"$script"
