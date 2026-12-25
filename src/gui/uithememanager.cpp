@@ -43,6 +43,10 @@
 #include "base/preferences.h"
 #include "uithemecommon.h"
 
+#ifdef QBT_USES_DBUS
+#include "darkmode.h"
+#endif
+
 #ifdef Q_OS_WIN
 #include "base/utils/reg.h"
 #endif
@@ -100,6 +104,13 @@ UIThemeManager::UIThemeManager()
 
 #ifdef QBT_HAS_COLORSCHEME_OPTION
     applyColorScheme();
+#endif
+
+#ifdef QBT_USES_DBUS
+#ifdef QBT_HAS_COLORSCHEME_OPTION
+    if (colorScheme() == ColorScheme::System)
+#endif
+        DarkMode::apply();
 #endif
 
     connect(QApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, &UIThemeManager::onColorSchemeChanged);
