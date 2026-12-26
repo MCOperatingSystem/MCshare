@@ -27,15 +27,42 @@ print(engine("magnet", mine["id"]) + f"&x.pe={me}:{port}", flush=True)
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 s.settimeout(1)
 seen = got = None
-say = lambda m: s.sendto(json.dumps({"mcshare": 1, "id": "test-pc", **m}).encode(), ("127.0.0.1", 47870))
+ways = set()
+
+
+def say(m):
+    """To the phone, and what it answers. An emulated phone also gets it from inside: what comes over the emulator's own
+    network doesn't arrive every time (it goes to one of the phone's two addresses)."""
+    data = json.dumps({"mcshare": 1, "id": "test-pc", **m}).encode()
+    s.sendto(data, ("127.0.0.1", 47870))
+    if me == "127.0.0.1":
+        return []
+    try:
+        r = subprocess.run(["adb", "shell", "-T", "toybox nc -u -w 1 127.0.0.1 47870"], input=data, capture_output=True, timeout=20)
+    except subprocess.TimeoutExpired as e:
+        r = e
+    return heard(r.stdout or b"", "from inside")
+
+
+def heard(data, way):
+    try:
+        m = json.loads(data)
+    except ValueError:
+        return []
+    if way not in ways:
+        ways.add(way)
+        print("The phone answers", way, file=sys.stderr, flush=True)
+    return [m]
+
+
 while True:
-    say({"t": "list", "pc": "Sam on gaming-pc", "port": port, "part": 0, "parts": 1, "items": [{"n": mine["name"], "s": mine["size"], "f": 2, "1": mine["v1"], "2": mine["v2"]}]})
-    say({"t": "ask"})
+    said = say({"t": "list", "pc": "Sam on gaming-pc", "port": port, "part": 0, "parts": 1, "items": [{"n": mine["name"], "s": mine["size"], "f": 2, "1": mine["v1"], "2": mine["v2"]}]})
+    said += say({"t": "ask"})
     end = time.time() + 2
-    while time.time() < end:
+    while said or time.time() < end:
         try:
-            m = json.loads(s.recv(65536))
-        except (OSError, ValueError):
+            m = said.pop() if said else (heard(s.recv(65536), "over the network") or [{}])[0]
+        except OSError:
             continue
         for i in m.get("items", []):
             if i["1"] != mine["id"] and not seen:
