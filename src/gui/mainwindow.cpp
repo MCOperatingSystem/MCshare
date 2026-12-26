@@ -175,9 +175,11 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
         setExecutionLogEnabled(false);
         // no waiting line: everything downloads, and everything shared stays shared
         BitTorrent::Session::instance()->setQueueingSystemEnabled(false);
-        // closing the window keeps it going in the tray, so shares stay up
+        // closing the window keeps it going in the tray, so shares stay up (on a Mac it always does, in the Dock)
+#ifndef Q_OS_MACOS
         pref->setSystemTrayEnabled(true);
         pref->setCloseToTray(true);
+#endif
     }
     m_uiLocked = pref->isUILocked();
     m_displaySpeedInTitle = pref->speedInTitleBar();

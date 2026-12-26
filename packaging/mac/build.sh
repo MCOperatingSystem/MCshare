@@ -16,7 +16,7 @@ cmake -S . -B build-mac -G Ninja -DCMAKE_BUILD_TYPE=Release -DGUI=ON -DWEBUI=OFF
     -DVCPKG_OVERLAY_TRIPLETS="$PWD/packaging/vcpkg" -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
     -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_OSX_ARCHITECTURES="$arch" \
     -DMC_SHARE_VERSION="$(grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' <<<"$version")"
-cmake --build build-mac
+cmake --build build-mac -- -k 0   # (every mistake at once: this takes long)
 rm -rf dist-app && mkdir dist-app
 cp -R "build-mac/MC Share.app" dist-app/
 "$QT_ROOT_DIR/bin/macdeployqt" "dist-app/MC Share.app"
