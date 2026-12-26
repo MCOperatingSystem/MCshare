@@ -83,7 +83,8 @@ class BackupBuddies(unittest.TestCase):
         self.all.append(c)
         c.last_scan = time.time()
         c.recover(a.identity.recovery_code, "Bee", b.identity.buddy_code)
-        self.assertTrue(self.spin(lambda: c.state.get("last_restore")), c.restore_progress())
+        ok = self.spin(lambda: c.state.get("last_restore"))
+        self.assertTrue(ok, (c.restore_progress(), c.state.get("restoring"), c.notices, c.state.get("last_restore")))
         back = c.state["last_restore"][0]
         self.assertTrue(os.path.isfile(os.path.join(back, "level.dat")))
         self.assertFalse(os.path.exists(os.path.join(back, "passwords.txt")))
