@@ -35,6 +35,13 @@ README is in [README.qBittorrent.md](README.qBittorrent.md), and it's GPL like q
   The port is above 1024, so Fedora's default firewall lets it in (BitTorrent's own Local Peer Discovery uses
   6771, which that firewall blocks).
 
+## On a phone
+
+`phone/` is MC Share for Android (the .apk on the Releases page, kept up to date by MCOS Updater): open links and
+.torrent files, share files from the phone, and get what the PCs at home share. Finished downloads stop sharing by
+themselves and everything waits for Wi-Fi, to save battery and data. Backup buddies stays on the PC, where the worlds are.
+It runs libtorrent through [libtorrent4j](https://github.com/aldenml/libtorrent4j).
+
 ## Backup buddies (Minecraft worlds only)
 
 Pair with a friend: your Minecraft worlds are kept on their PC, and theirs on yours, by

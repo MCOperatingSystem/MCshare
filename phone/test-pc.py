@@ -1,0 +1,47 @@
+"""A PC at home with MC Share, for the test: shares a file, and downloads what the phone shares.
+   python3 test-pc.py FOLDER PHONE_SEES_ME_AT (127.0.0.1 or 10.0.2.2)"""
+import base64, glob, hashlib, json, os, socket, subprocess, sys, time
+to, me = sys.argv[1:3]
+desk = subprocess.Popen(json.loads(os.environ["MCSHARE_DESK"]), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+
+def engine(name, *args):
+    desk.stdin.write(" ".join([name] + [base64.b64encode(str(a).encode()).decode() for a in args]) + "\n")
+    desk.stdin.flush()
+    said = base64.b64decode(desk.stdout.readline()).decode()
+    assert said[0] == "+", said
+    return said[1:]
+
+
+for d in ("Holiday pictures", "keep", "got"):
+    os.makedirs(os.path.join(to, d), exist_ok=True)
+for n in ("Beach.png", "Mountains.png"):
+    with open(os.path.join(to, "Holiday pictures", n), "wb") as f:
+        f.write(os.urandom(9_000_000))
+engine("start", os.path.join(to, "keep"), "46881", "MC Share test")
+port = int(engine("port"))
+engine("make", os.path.join(to, "Holiday pictures"), os.path.join(to, "a.torrent"), "")
+engine("add", os.path.join(to, "a.torrent"), to, "share")
+mine = json.loads(engine("list"))[0]
+print(engine("magnet", mine["id"]) + f"&x.pe={me}:{port}", flush=True)
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.settimeout(1)
+seen = got = None
+say = lambda m: s.sendto(json.dumps({"mcshare": 1, "id": "test-pc", **m}).encode(), ("127.0.0.1", 47870))
+while True:
+    say({"t": "list", "pc": "Sam on gaming-pc", "port": port, "part": 0, "parts": 1, "items": [{"n": mine["name"], "s": mine["size"], "f": 2, "1": mine["v1"], "2": mine["v2"]}]})
+    say({"t": "ask"})
+    end = time.time() + 2
+    while time.time() < end:
+        try:
+            m = json.loads(s.recv(65536))
+        except (OSError, ValueError):
+            continue
+        for i in m.get("items", []):
+            if i["1"] != mine["id"] and not seen:
+                seen = i
+                engine("add", f"magnet:?xt=urn:btih:{i['1']}&x.pe=127.0.0.1:{m['port']}", os.path.join(to, "got"), "")
+    for t in json.loads(engine("list")):
+        if seen and not got and t["id"] == seen["1"] and t["finished"]:
+            got = glob.glob(os.path.join(to, "got", "*"))[0]
+            print("GOT", os.path.basename(got), hashlib.sha256(open(got, "rb").read()).hexdigest(), flush=True)
