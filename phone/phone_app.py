@@ -30,6 +30,8 @@ _things = {}            # id: {"kind": "download" or "mine", "home": shown to th
 _settings = {"name": "", "home": True, "wifi": True, "port": 0}
 _looking = {}           # what a link turned out to be, before "Download": id: folder
 _from = {}              # the PCs named in that link: id: [(ip, port)]
+_still = {}             # downloads that nothing comes for: id: {done, since, wait}
+_plain = 0              # since when new connections are plain TCP only
 _on = _held = False
 _now = []               # the engine's list, a moment ago
 _told = None
@@ -161,6 +163,7 @@ def _watch():
                 for t in [] if hold else now:
                     if not t["finished"] and not t["paused"] and not t["wrong"] and not t["peers"]:
                         _meet(t["id"])
+            _unstick(now)
             if turn % 30 == 29:
                 engine.save()
             items = _items()
@@ -187,6 +190,27 @@ def _watch():
             traceback.print_exc()
         turn += 1
         time.sleep(1)
+
+
+def _unstick(now):
+    """A download that's connected while nothing comes gets new connections: after 15 seconds, then ever less often."""
+    global _plain
+    for t in now:
+        s = _still.get(t["id"])
+        if _held or t["finished"] or t["paused"] or t["wrong"] or not t["known"] or not t["peers"] or t["id"] in _looking:
+            _still.pop(t["id"], None)
+        elif not s or t["done"] > s["done"] or t["down"] > 1000:
+            _still[t["id"]] = {"done": t["done"], "since": time.time(), "wait": 15}
+        elif time.time() - s["since"] > s["wait"]:
+            print("Nothing comes for", t["name"], engine.peers(t["id"]), file=sys.stderr)
+            s.update(since=time.time(), wait=s["wait"] * 3)
+            _plain = time.time()
+            engine.plain("1")
+            engine.again(t["id"])
+            _meet(t["id"])
+    if _plain and time.time() - _plain > 60:
+        _plain = 0
+        engine.plain("")
 
 
 def _meet(id):  # noqa: A002
