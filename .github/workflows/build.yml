@@ -259,6 +259,9 @@ jobs:
           mkdir -p vcpkg-cache
           command -v ninja || brew install -q ninja
           packaging/mac/build.sh ${{ needs.version.outputs.version }}
+          # (the file sharing notice of the first start is answered, so the kit gets to see the window)
+          mkdir -p "$HOME/.config/MC Share"
+          printf '[LegalNotice]\nAccepted=true\n' > "$HOME/.config/MC Share/qBittorrent.ini"
       - uses: Kinggregv2/MCOS-store/mac-kit@main
         with:
           name: MC Share
