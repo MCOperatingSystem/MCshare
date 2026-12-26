@@ -193,14 +193,16 @@ def _watch():
 
 
 def _unstick(now):
-    """A download that's connected while nothing comes gets new connections: after 15 seconds, then ever less often."""
+    """A download that's connected while nothing comes gets new connections: after 15 seconds (8 for the details), then ever less often.
+    So does a link whose details don't come, when it says who has it."""
     global _plain
     for t in now:
         s = _still.get(t["id"])
-        if _held or t["finished"] or t["paused"] or t["wrong"] or not t["known"] or not t["peers"] or t["id"] in _looking:
+        way = t["peers"] or not t["known"] and _from.get(t["id"])
+        if _held or t["finished"] or t["paused"] or t["wrong"] or not way or t["known"] and t["id"] in _looking:
             _still.pop(t["id"], None)
         elif not s or t["done"] > s["done"] or t["down"] > 1000:
-            _still[t["id"]] = {"done": t["done"], "since": time.time(), "wait": 15}
+            _still[t["id"]] = {"done": t["done"], "since": time.time(), "wait": 15 if t["known"] else 8}
         elif time.time() - s["since"] > s["wait"]:
             print("Nothing comes for", t["name"], engine.peers(t["id"]), file=sys.stderr)
             s.update(since=time.time(), wait=s["wait"] * 3)
