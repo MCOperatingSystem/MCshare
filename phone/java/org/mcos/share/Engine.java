@@ -39,7 +39,8 @@ public final class Engine {
         s.setInteger(settings_pack.int_types.connections_limit.swigValue(), 120);
         // (looking at a link keeps the PCs that have it, so the download starts at once)
         s.setBoolean(settings_pack.bool_types.close_redundant_connections.swigValue(), false);
-        s.setInteger(settings_pack.int_types.min_reconnect_time.swigValue(), 10);
+        s.setInteger(settings_pack.int_types.min_reconnect_time.swigValue(), 5);
+        s.setInteger(settings_pack.int_types.max_failcount.swigValue(), 20);
         session.addListener(new AlertListener() {
             @Override public int[] types() { return null; }
             @Override public void alert(Alert<?> a) {
@@ -147,6 +148,22 @@ public final class Engine {
 
     public static void connect(String id, String ip, String port) {
         get(id).swig().connect_peer(new TcpEndpoint(ip, Integer.parseInt(port)).swig());
+    }
+
+    /** The connections of one, for the log: address, kind, libtorrent's flags, bytes that came. */
+    public static String peers(String id) {
+        StringBuilder b = new StringBuilder();
+        for (PeerInfo p : get(id).peerInfo()) b.append(p.ip()).append(' ').append(p.connectionType()).append(" flags ").append(Integer.toHexString(p.flags()))
+                .append(" got ").append(p.totalDownload()).append("; ");
+        return b.toString();
+    }
+
+    /** Drops the connections of one that nothing comes through, and makes new ones. */
+    public static void again(String id) { get(id).pause(); get(id).resume(); }
+
+    /** New connections go over plain TCP only ("1"): some networks lose what's sent the other way (uTP). */
+    public static void plain(String on) {
+        session.applySettings(new SettingsPack().setBoolean(settings_pack.bool_types.enable_outgoing_utp.swigValue(), on.isEmpty()));
     }
 
     public static String magnet(String id) { return get(id).makeMagnetUri(); }
