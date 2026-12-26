@@ -28,7 +28,11 @@
 
 #include "buddieswidget.h"
 
+#include <QtSystemDetection>
+
+#ifdef Q_OS_UNIX
 #include <unistd.h>
+#endif
 
 #include <QApplication>
 #include <QClipboard>
@@ -59,7 +63,24 @@ namespace
 {
     QString socketName()
     {
+        // (the same name as in buddies/mc-share-buddies)
+#ifdef Q_OS_UNIX
         return u"mc-share-buddies-%1"_s.arg(QString::number(::getuid()));
+#else
+        return u"mc-share-buddies-%1"_s.arg(qEnvironmentVariable("USERNAME"));
+#endif
+    }
+
+    // On Windows and Mac the service comes inside the app, with the Python it needs
+    QString serviceProgram()
+    {
+#if defined(Q_OS_WIN)
+        return QCoreApplication::applicationDirPath() + u"/buddies/mc-share-buddies.exe"_s;
+#elif defined(Q_OS_MACOS)
+        return QCoreApplication::applicationDirPath() + u"/../Resources/buddies/mc-share-buddies"_s;
+#else
+        return u"mc-share-buddies"_s;
+#endif
     }
 
     QLabel *wrapLabel(const QString &text)
@@ -101,7 +122,7 @@ void BuddiesWidget::startService()
     if ((now - lastStart) < 10)
         return;
     lastStart = now;
-    QProcess::startDetached(u"mc-share-buddies"_s, {u"--service"_s});
+    QProcess::startDetached(serviceProgram(), {u"--service"_s});
 }
 
 BuddiesWidget::BuddiesWidget(QWidget *parent)

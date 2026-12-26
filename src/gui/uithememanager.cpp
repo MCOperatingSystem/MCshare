@@ -246,6 +246,11 @@ QIcon UIThemeManager::getSystrayIcon() const
     const QString fallback = (colorMode == ColorMode::Light)
             ? u"qbittorrent-tray-light"_s : u"qbittorrent-tray-dark"_s;
 
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    // MC Share: there are no desktop themes here, so a plain folder instead of qBittorrent's logo
+    return getIcon(u"folder-remote"_s, {}, colorMode);
+#endif
+
     // MC Share: the desktop theme's share icon until MC Share has its own art
     if (const QIcon themed = QIcon::fromTheme(u"folder-publicshare"_s); !themed.isNull())
         return themed;

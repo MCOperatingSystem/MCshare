@@ -43,3 +43,11 @@ src/icons/skin/build-icons/icons/*.png
 build/
 
 __pycache__/
+
+# packaging/windows and packaging/mac
+/vcpkg/
+/vcpkg-cache/
+/build-*/
+/dist-app/
+/dist/MC Share.app/
+/out/

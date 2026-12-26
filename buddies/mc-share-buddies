@@ -12,11 +12,13 @@
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 
-sys.path.insert(0, os.environ.get("MC_SHARE_LIB", "/usr/share/mc-share-buddies"))
+FROZEN = getattr(sys, "frozen", False)     # Windows and Mac: everything it needs is packed with it
+if not FROZEN:
+    sys.path.insert(0, os.environ.get("MC_SHARE_LIB", "/usr/share/mc-share-buddies"))
+from mcshare import system  # noqa: E402
 from mcshare import keys  # noqa: E402
 from mcshare.buddies import Buddies, _size  # noqa: E402
 from mcshare.engine import Engine  # noqa: E402
@@ -24,8 +26,8 @@ from mcshare.engine import Engine  # noqa: E402
 from PyQt6.QtCore import QCoreApplication, QTimer  # noqa: E402
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
 
-DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "mc-share")
-SOCKET = f"mc-share-buddies-{os.getuid()}"
+DATA_DIR = system.data_dir()
+SOCKET = f"mc-share-buddies-{system.user()}"      # (the same name as in src/gui/buddieswidget.cpp)
 
 
 class Service:
@@ -114,9 +116,9 @@ class Service:
 
 
 def open_mc_share():
-    exe = shutil.which("mc-share")
-    if exe:
-        subprocess.Popen([exe], start_new_session=True)
+    argv = system.mc_share()
+    if argv:
+        subprocess.Popen(argv, start_new_session=True)
 
 
 def main():
@@ -130,6 +132,8 @@ def main():
         return 0   # already running
     qapp = QCoreApplication(sys.argv[:1])
     qapp.setApplicationName("mc-share-buddies")
+    if "--service" in args:
+        system.start_at_login()
     service = Service(qapp, "--service" in args)
     if "--background" in args and not (service.buddies.buddies or service.buddies.state.get("restoring")):
         return 0   # no buddies: don't sit at login doing nothing

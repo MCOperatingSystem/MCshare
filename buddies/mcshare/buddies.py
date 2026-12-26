@@ -25,7 +25,7 @@ import shutil
 import threading
 import time
 
-from . import keys
+from . import keys, system
 from . import worlds as W
 from .engine import make_torrent
 
@@ -437,7 +437,7 @@ class Buddies:
         saves = os.path.dirname(e["path"])
         if not os.path.isdir(saves):
             # (a new PC) the plain Minecraft folder: every launcher can import from it
-            saves = os.path.join(self.home, ".minecraft", "saves")
+            saves = os.path.join(self.home, *system.PLAIN_SAVES)
             os.makedirs(saves, exist_ok=True)
         base = os.path.basename(e["path"]) + " (restored " + time.strftime("%Y-%m-%d") + ")"
         target = os.path.join(saves, base)

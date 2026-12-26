@@ -1,9 +1,10 @@
 # Builds MC Share (qBittorrent fork + Backup buddies) as .rpm (MC OS, Fedora), .deb
-# (Debian 13+, Ubuntu 25.04+) and Arch package. Every merge to main publishes all three
+# (Debian 13+, Ubuntu 25.04+) and Arch package. Every merge to main publishes them all
 # as a new release by itself: the newest release's version with its last number raised
 # (v0.1.0 -> v0.1.1). To start a bigger version, make that release on GitHub's Releases
 # page (e.g. v0.2.0); the packages are added to it. Each package is made for Intel/AMD
 # (x86_64) and ARM (aarch64) computers: one .rpm of each, MC-OS Update picks its own.
+# Also a Windows installer (Intel/AMD and ARM), an untested Mac version and the phone app.
 name: Build
 
 on:
@@ -167,6 +168,109 @@ jobs:
           name: mc-share-deb-${{ matrix.arch }}
           path: dist/*.deb
 
+  # MC Share-Setup for Windows 10/11, for Intel and AMD and for ARM: with libtorrent (vcpkg), Qt and
+  # Backup buddies inside
+  windows:
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x64, runner: windows-latest, qt_host: windows, qt_arch: win64_msvc2022_64}
+          - {arch: arm64, runner: windows-11-arm, qt_host: windows_arm64, qt_arch: win64_msvc2022_arm64}
+    env:
+      PYTHONUTF8: "1"
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
+    steps:
+      - uses: actions/checkout@v4
+      # x64 on ARM too: libtorrent for Python has no ARM version for Windows
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          architecture: x64
+      - name: Test Backup buddies on Windows
+        run: |
+          python -m pip install --disable-pip-version-check -q PyQt6 cryptography libtorrent
+          cd buddies
+          python -m unittest discover -s tests -v
+      - uses: actions/cache@v4
+        with:
+          path: vcpkg-cache
+          key: vcpkg-windows-${{ matrix.arch }}-${{ hashFiles('packaging/vcpkg/*', 'packaging/windows/build.ps1') }}
+          restore-keys: vcpkg-windows-${{ matrix.arch }}-
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          host: ${{ matrix.qt_host }}
+          arch: ${{ matrix.qt_arch }}
+          setup-python: false
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.arch }}
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
+          ./packaging/windows/build.ps1 ${{ needs.version.outputs.version }}
+      - name: Install it, open it, remove it
+        shell: pwsh
+        run: ./packaging/windows/try.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc-share-windows-${{ matrix.arch }}
+          path: out/*-setup.exe
+
+  # Nobody has tried it on a real Mac; the app, its file name and the release say so
+  mac:
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {chip: apple-silicon, runner: macos-15}
+          - {chip: intel, runner: macos-15-intel}
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Test Backup buddies on Mac
+        run: |
+          python -m pip install --disable-pip-version-check -q PyQt6 cryptography libtorrent
+          cd buddies
+          python -m unittest discover -s tests -v
+      - uses: actions/cache@v4
+        with:
+          path: vcpkg-cache
+          key: vcpkg-mac-${{ matrix.chip }}-${{ hashFiles('packaging/vcpkg/*', 'packaging/mac/build.sh') }}
+          restore-keys: vcpkg-mac-${{ matrix.chip }}-
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          setup-python: false
+      - name: Build the app
+        run: |
+          mkdir -p vcpkg-cache
+          command -v ninja || brew install -q ninja
+          packaging/mac/build.sh ${{ needs.version.outputs.version }}
+      - uses: Kinggregv2/MCOS-store/mac-kit@main
+        with:
+          name: MC Share
+          slug: mc-share
+          version: ${{ needs.version.outputs.version }}
+          pip: pillow
+          made: "yes"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc-share-mac-${{ matrix.chip }}
+          path: out/*.dmg
+
   # The phone app (phone/), made with the kit all MCOS phone apps share
   android:
     needs: version
@@ -208,7 +312,7 @@ jobs:
 
   release:
     if: github.event_name == 'push'
-    needs: [version, buddies-tests, rpm, arch, arch-arm, deb, android, android-test]
+    needs: [version, buddies-tests, rpm, arch, arch-arm, deb, windows, mac, android, android-test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -218,6 +322,7 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
+          NOTE: "**Mac:** the Mac version (.dmg) is not tested. Nobody has tried it on a real Mac, so parts of it may not work."
         run: |
           ls -l out
           tag=v${{ needs.version.outputs.version }}
@@ -225,5 +330,5 @@ jobs:
             gh release upload "$tag" out/* --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$tag" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title "MC Share $tag" --generate-notes --latest
+              --title "MC Share $tag" --notes "$NOTE" --generate-notes --latest
           fi

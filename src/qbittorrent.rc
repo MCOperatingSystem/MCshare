@@ -1,7 +1,6 @@
 #pragma code_page(65001) // UTF-8
 
-IDI_ICON1 ICON "icons\qbittorrent.ico"
-IDI_ICON2 ICON "icons\qbittorrent_file.ico"
+// MC Share: no icon until it has its own (qBittorrent's logo stays qBittorrent's)
 
 #include <windows.h>
 #include "base/version.h"
@@ -31,13 +30,13 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "CompanyName",      "The qBittorrent Project"
-            VALUE "FileDescription",  "qBittorrent - A Bittorrent Client"
+            VALUE "CompanyName",      "MC OS"
+            VALUE "FileDescription",  "MC Share"
             VALUE "FileVersion",      VER_FILEVERSION_STR
-            VALUE "InternalName",     "qbittorrent"
-            VALUE "LegalCopyright",   "Copyright ©2006-2026 The qBittorrent Project"
-            VALUE "OriginalFilename", "qbittorrent.exe"
-            VALUE "ProductName",      "qBittorrent"
+            VALUE "InternalName",     "mc-share"
+            VALUE "LegalCopyright",   "Copyright ©2006-2026 The qBittorrent project and MC OS"
+            VALUE "OriginalFilename", "MC Share.exe"
+            VALUE "ProductName",      "MC Share"
             VALUE "ProductVersion",   VER_PRODUCTVERSION_STR
         END
     END

@@ -1522,7 +1522,8 @@ void Preferences::setPythonExecutablePath(const Path &path)
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
 bool Preferences::isUpdateCheckEnabled() const
 {
-    return value(u"Preferences/Advanced/updateCheck"_s, true);
+    // MC Share: these are qBittorrent's updates, not MC Share's
+    return false;
 }
 
 void Preferences::setUpdateCheckEnabled(const bool enabled)
