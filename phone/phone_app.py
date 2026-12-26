@@ -29,6 +29,7 @@ _lock = threading.RLock()
 _things = {}            # id: {"kind": "download" or "mine", "home": shown to the PCs at home, "at": added, "to": folder}
 _settings = {"name": "", "home": True, "wifi": True, "port": 0}
 _looking = {}           # what a link turned out to be, before "Download": id: folder
+_from = {}              # the PCs named in that link: id: [(ip, port)]
 _on = _held = False
 _now = []               # the engine's list, a moment ago
 _told = None
@@ -157,6 +158,9 @@ def _watch():
                 if hold != _held:
                     _held = hold
                     engine.hold("1" if hold else "")
+                for t in [] if hold else now:
+                    if not t["finished"] and not t["paused"] and not t["wrong"] and not t["peers"]:
+                        _meet(t["id"])
             if turn % 30 == 29:
                 engine.save()
             items = _items()
@@ -183,6 +187,12 @@ def _watch():
             traceback.print_exc()
         turn += 1
         time.sleep(1)
+
+
+def _meet(id):  # noqa: A002
+    """Asks the PCs known to have it again: the connection breaks when a phone sleeps or changes networks."""
+    for ip, port in _from.get(id) or _things.get(id, {}).get("from", []):
+        engine.connect(id, ip, str(port))
 
 
 def _scan(id):  # noqa: A002
@@ -219,6 +229,7 @@ def look(text="", path=""):
     if id in _things:
         return {"id": id, "have": True}
     _looking[id] = time.time()
+    _from[id] = [] if path else [(ip, int(port)) for ip, port in re.findall(r"[?&]x\.pe=(\d+(?:\.\d+){3}):(\d{1,5})(?=&|$)", urllib.parse.unquote(what))]
     _home.want()
     end = time.time() + 1.5         # (often it's there at once)
     while time.time() < end and not (got := _look(id))["known"]:
@@ -243,13 +254,14 @@ def looked(id):  # noqa: A002
 
 def download(id):  # noqa: A002
     _looking.pop(id)
-    _things[id] = {"kind": "download", "home": False, "at": time.time()}
+    _things[id] = {"kind": "download", "home": False, "at": time.time(), "from": _from.pop(id, [])}
     _save()
     engine.go(id)
 
 
 def forget(id):  # noqa: A002
     """The person closed the question."""
+    _from.pop(id, None)
     if _looking.pop(id, None):
         engine.remove(id, "files")
 
