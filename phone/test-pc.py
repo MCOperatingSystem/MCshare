@@ -26,7 +26,7 @@ mine = json.loads(engine("list"))[0]
 print(engine("magnet", mine["id"]) + f"&x.pe={me}:{port}", flush=True)
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 s.settimeout(1)
-seen = got = None
+seen = got = tried = None
 ways = set()
 
 
@@ -66,8 +66,16 @@ while True:
             continue
         for i in m.get("items", []):
             if i["1"] != mine["id"] and not seen:
-                seen = i
+                seen, phone, tried = i, m["port"], time.time()
+                # (the way to an emulated phone, adb forward, is TCP only)
+                engine("plain", "1")
                 engine("add", f"magnet:?xt=urn:btih:{i['1']}&x.pe=127.0.0.1:{m['port']}", os.path.join(to, "got"), "")
+    if seen and not got and time.time() - tried > 15:
+        # like the app itself: new connections when nothing comes
+        tried = time.time()
+        print("Nothing yet:", engine("peers", seen["1"]), file=sys.stderr, flush=True)
+        engine("again", seen["1"])
+        engine("connect", seen["1"], "127.0.0.1", phone)
     for t in json.loads(engine("list")):
         if seen and not got and t["id"] == seen["1"] and t["finished"]:
             got = glob.glob(os.path.join(to, "got", "*"))[0]
