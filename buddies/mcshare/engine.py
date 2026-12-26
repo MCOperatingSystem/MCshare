@@ -221,7 +221,7 @@ class Engine:
         for i in range(fs.num_files()):
             if fs.file_flags(i) & lt.file_storage.flag_pad_file:
                 continue
-            out.append((fs.file_path(i), fs.file_size(i)))
+            out.append((fs.file_path(i).replace(os.sep, "/"), fs.file_size(i)))
         return out
 
     def magnet(self, tid: str):
