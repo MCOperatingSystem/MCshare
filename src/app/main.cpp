@@ -55,6 +55,7 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPen>
+#include <QProcess>
 #include <QSplashScreen>
 #include <QTimer>
 
@@ -251,6 +252,18 @@ int main(int argc, char *argv[])
 
             return EXIT_SUCCESS;
         }
+
+#if defined(Q_OS_MACOS) && !defined(DISABLE_GUI)
+        // MC Share: nobody has tried the Mac version on a real Mac, and it says so once
+        CachedSettingValue<bool> untestedNoteShown {u"MCShare/UntestedOnMacShown"_s, false};
+        if (!untestedNoteShown)
+        {
+            QProcess::execute(u"/usr/bin/osascript"_s, {u"-e"_s, u"display dialog \"The Mac version of MC Share is not tested."
+                "\\n\\nNobody has tried it on a real Mac, so parts of it may not work. Keep a copy of anything important before "
+                "you use it here.\" with title \"MC Share\" buttons {\"OK\"} default button 1 with icon caution"_s});
+            untestedNoteShown = true;
+        }
+#endif
 
         CachedSettingValue<bool> legalNoticeShown {u"LegalNotice/Accepted"_s, false};
         if (params.confirmLegalNotice)

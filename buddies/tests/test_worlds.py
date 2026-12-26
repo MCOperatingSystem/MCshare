@@ -1,14 +1,17 @@
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from mcshare import keys, worlds as W  # noqa: E402
+from mcshare import keys, system, worlds as W  # noqa: E402
+
+PRISM = "PrismLauncher/instances" if system.WINDOWS or system.MAC else ".local/share/PrismLauncher/instances"
 
 
 def make_world(home, inst="Survival", name="My World"):
-    d = os.path.join(home, ".local/share/PrismLauncher/instances", inst, "minecraft/saves", name)
+    d = os.path.join(home, PRISM, inst, "minecraft/saves", name)
     os.makedirs(os.path.join(d, "region"))
     os.makedirs(os.path.join(d, "stats"))
     os.makedirs(os.path.join(d, "datapacks/pack/data"))
@@ -48,8 +51,8 @@ class WorldFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             d = make_world(home)
             # the Prism mirror of an MCOS launcher instance: same world twice through a link
-            os.makedirs(os.path.join(home, ".minecraft"))
-            os.symlink(os.path.dirname(d), os.path.join(home, ".minecraft/saves"))
+            os.makedirs(os.path.join(home, system.PLAIN_SAVES[0]))
+            os.symlink(os.path.dirname(d), os.path.join(home, *system.PLAIN_SAVES), target_is_directory=True)
             found = W.find_worlds(home)
             self.assertEqual(len(found), 1)
             names = [r for r, _f, _s in found[0].files()]
@@ -85,24 +88,22 @@ class WorldFiles(unittest.TestCase):
                 W.read_encrypted_json(p, ident.backup_key)
 
     def test_in_use(self):
-        import fcntl
         with tempfile.TemporaryDirectory() as home:
             d = make_world(home)
             w = W.World(d, "x")
             lock = os.path.join(d, "session.lock")
             open(lock, "w").close()
             self.assertFalse(w.in_use())
-            pid = os.fork()
-            if pid == 0:  # another process holds the lock, like Minecraft does
-                fd = os.open(lock, os.O_RDWR)
-                fcntl.lockf(fd, fcntl.LOCK_EX)
-                import time
-                time.sleep(2)
-                os._exit(0)
-            import time
-            time.sleep(0.5)
+            # another process holds the lock, like Minecraft does
+            how = "import msvcrt; msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)" if system.WINDOWS else \
+                "import fcntl; fcntl.lockf(fd, fcntl.LOCK_EX)"
+            game = subprocess.Popen([sys.executable, "-c", f"import os, sys\nfd = os.open({lock!r}, os.O_RDWR)\n{how}\n"
+                                     "print('locked', flush=True)\nsys.stdin.read()"],
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            game.stdout.readline()
             self.assertTrue(w.in_use())
-            os.waitpid(pid, 0)
+            game.communicate()
+            self.assertFalse(w.in_use())
 
 
 class Codes(unittest.TestCase):

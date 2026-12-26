@@ -103,18 +103,43 @@ namespace
     {
         const QString clean = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
         const QString home = QDir::cleanPath(QDir::homePath());
-        if (clean == home || clean == u"/"_s)
+        if ((clean == home) || QDir(clean).isRoot())
             return QObject::tr("That's a whole drive or your whole home folder. Pick the file or folder you want to send instead.");
+#if defined(Q_OS_WIN)
+        QStringList systemDirs {QFileInfo(home).path()};
+        for (const char *name : {"SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData"})
+        {
+            if (const QString dir = qEnvironmentVariable(name); !dir.isEmpty())
+                systemDirs.append(QDir::cleanPath(QDir::fromNativeSeparators(dir)));
+        }
+        const Qt::CaseSensitivity sensitivity = Qt::CaseInsensitive;
+#elif defined(Q_OS_MACOS)
+        const QStringList systemDirs {u"/System"_s, u"/Library"_s, u"/Applications"_s, u"/Users"_s, u"/private"_s
+                , u"/etc"_s, u"/usr"_s, u"/var"_s, u"/bin"_s, u"/sbin"_s, u"/dev"_s, u"/opt"_s, u"/cores"_s};
+        const Qt::CaseSensitivity sensitivity = Qt::CaseInsensitive;
+#else
         const QStringList systemDirs {u"/etc"_s, u"/usr"_s, u"/var"_s, u"/boot"_s, u"/root"_s, u"/proc"_s
                 , u"/sys"_s, u"/dev"_s, u"/bin"_s, u"/sbin"_s, u"/lib"_s, u"/lib64"_s, u"/opt"_s, u"/srv"_s, u"/home"_s};
+        const Qt::CaseSensitivity sensitivity = Qt::CaseSensitive;
+#endif
         for (const QString &dir : systemDirs)
         {
-            if ((clean == dir) || (clean.startsWith(dir + u'/') && !clean.startsWith(home + u'/')))
+            if ((clean.compare(dir, sensitivity) == 0)
+                || (clean.startsWith((dir + u'/'), sensitivity) && !clean.startsWith((home + u'/'), sensitivity)))
                 return QObject::tr("That's part of the system, not your own files. It can't be shared.");
         }
         const QString rel = QDir(home).relativeFilePath(clean);
         if (!rel.startsWith(u".."_s) && (rel.startsWith(u'.') || rel.contains(u"/."_s)))
             return QObject::tr("That's a hidden folder where programs keep settings and passwords. It can't be shared.");
+#if defined(Q_OS_WIN)
+        const QString programFolder = u"AppData"_s;
+#elif defined(Q_OS_MACOS)
+        const QString programFolder = u"Library"_s;
+#endif
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+        if ((rel.compare(programFolder, Qt::CaseInsensitive) == 0) || rel.startsWith((programFolder + u'/'), Qt::CaseInsensitive))
+            return QObject::tr("That's a hidden folder where programs keep settings and passwords. It can't be shared.");
+#endif
         return {};
     }
 

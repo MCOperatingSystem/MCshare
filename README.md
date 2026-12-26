@@ -1,6 +1,6 @@
 # MC Share
 
-Torrents made easy, for MC OS (and other Linux systems). MC Share is a fork of
+Torrents made easy, for MC OS, other Linux systems and Windows. MC Share is a fork of
 [qBittorrent](https://github.com/qbittorrent/qBittorrent) 5.3.1, with **Backup buddies** for
 Minecraft worlds. All the credit for the torrent client goes to the qBittorrent team; their
 README is in [README.qBittorrent.md](README.qBittorrent.md), and it's GPL like qBittorrent.
@@ -57,6 +57,12 @@ starts, and that also starts at login once you have a buddy. See [buddies/](budd
 
 MCOS Store, or the [releases](https://github.com/MCOperatingSystem/MCshare/releases):
 `.pkg.tar.zst` (Arch), `.rpm` (MC OS, Fedora), `.deb` (Debian 13+, Ubuntu 25.04+).
+
+- **Windows 10 and 11:** `mc-share-…-windows-setup.exe`, or `windows-arm64-setup.exe` for a PC with an ARM processor
+  (like a Snapdragon laptop).
+- **Mac, not tested:** `mc-share-…-mac-apple-silicon-untested.dmg`, or `mac-intel` for an Intel Mac. Nobody has tried it
+  on a real Mac, so parts of it may not work. Needs macOS 15. The first time, allow it in System Settings > Privacy &
+  Security.
 
 ## Building
 

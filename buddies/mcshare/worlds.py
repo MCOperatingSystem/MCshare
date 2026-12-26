@@ -10,7 +10,6 @@ setting to add other files or folders.
 Each world is packed into one encrypted file. Only the owner's backup key opens it.
 """
 
-import fcntl
 import hashlib
 import io
 import json
@@ -23,10 +22,12 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-HOME = os.path.expanduser("~")
+from . import system
+
+HOME = system.worlds_home()
 
 # Folders whose "saves" folders hold worlds, per launcher. "*" is one instance folder.
-SAVES_PATTERNS = [
+SAVES_PATTERNS = system.SAVES_PATTERNS or [
     ".minecraft/saves",
     ".local/share/PrismLauncher/instances/*/.minecraft/saves",
     ".local/share/PrismLauncher/instances/*/minecraft/saves",
@@ -112,19 +113,7 @@ class World:
 
     def in_use(self) -> bool:
         """Minecraft locks session.lock while the world is open."""
-        lock = os.path.join(self.path, "session.lock")
-        try:
-            fd = os.open(lock, os.O_RDWR)
-        except OSError:
-            return False
-        try:
-            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            fcntl.lockf(fd, fcntl.LOCK_UN)
-            return False
-        except OSError:
-            return True
-        finally:
-            os.close(fd)
+        return system.locked(os.path.join(self.path, "session.lock"))
 
 
 def _instance_label(saves_dir: str) -> str:

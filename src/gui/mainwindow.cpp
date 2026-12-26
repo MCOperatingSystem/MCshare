@@ -175,9 +175,11 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
         setExecutionLogEnabled(false);
         // no waiting line: everything downloads, and everything shared stays shared
         BitTorrent::Session::instance()->setQueueingSystemEnabled(false);
-        // closing the window keeps it going in the tray, so shares stay up
+        // closing the window keeps it going in the tray, so shares stay up (on a Mac it always does, in the Dock)
+#ifndef Q_OS_MACOS
         pref->setSystemTrayEnabled(true);
         pref->setCloseToTray(true);
+#endif
     }
     m_uiLocked = pref->isUILocked();
     m_displaySpeedInTitle = pref->speedInTitleBar();
@@ -186,7 +188,7 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
 #else
     // Setting icons
     // MC Share: the desktop theme's share icon until MC Share has its own art
-    setWindowIcon(QIcon::fromTheme(u"folder-publicshare"_s, UIThemeManager::instance()->getIcon(u"qbittorrent"_s)));
+    setWindowIcon(QIcon::fromTheme(u"folder-publicshare"_s, UIThemeManager::instance()->getIcon(u"folder-remote"_s)));
 #endif // Q_OS_MACOS
 
     setTitleSuffix(titleSuffix);
@@ -368,15 +370,8 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
     connect(m_ui->actionMinimize, &QAction::triggered, this, &MainWindow::minimizeWindow);
     connect(m_ui->actionUseAlternativeSpeedLimits, &QAction::triggered, this, &MainWindow::toggleAlternativeSpeeds);
 
-#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
-    connect(m_ui->actionCheckForUpdates, &QAction::triggered, this, [this]() { checkProgramUpdate(true); });
-
-    // trigger an early check on startup
-    if (pref->isUpdateCheckEnabled())
-        checkProgramUpdate(false);
-#else
+    // MC Share: it would look for qBittorrent's updates
     m_ui->actionCheckForUpdates->setVisible(false);
-#endif
 
     // Certain menu items should reside at specific places on macOS.
     // Qt partially does it on its own, but updates and different languages require tuning.
@@ -717,7 +712,7 @@ void MainWindow::setupMCShare(const bool simpleMode)
     m_ui->menuView->menuAction()->setVisible(false);
     m_ui->menuOptions->menuAction()->setVisible(false);
     m_ui->menuPlugins->menuAction()->setVisible(false);
-    for (QAction *action : {m_ui->actionDocumentation, m_ui->actionCheckForUpdates, m_ui->actionDonateMoney})
+    for (QAction *action : {m_ui->actionDocumentation, m_ui->actionDonateMoney})
         action->setVisible(false);
 
     // expert actions: gone from the toolbar, the menus, the tray and their shortcuts

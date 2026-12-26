@@ -25,7 +25,7 @@ import shutil
 import threading
 import time
 
-from . import keys
+from . import keys, system
 from . import worlds as W
 from .engine import make_torrent
 
@@ -38,6 +38,7 @@ SETTLE = 120                  # a world must be untouched this long before it's 
 KEEP_GONE = 30 * 24 * 3600    # deleted worlds stay in the backup this long
 WARN_AFTER = 7 * 24 * 3600
 DEFAULT_QUOTA_GB = 50
+ASK_AGAIN = 60                # when a buddy's PC wasn't found while getting worlds back
 
 
 def ack_salt(owner_key: bytes) -> bytes:
@@ -143,6 +144,11 @@ class Buddies:
         if not self.buddies:
             return
         now = time.time()
+        r = self.state.get("restoring") or {}
+        if r.get("here") and now - r["last_try"] > 2:
+            self._put_back()
+        elif r.get("error") and now - r.get("asked", now) > ASK_AGAIN:
+            self._ask_for_backup(self.buddy(r["buddy"]))   # (their PC may be on by now)
         if not self.busy and now - self.last_scan > SCAN_EVERY:
             self.last_scan = now
             self.busy = True
@@ -437,7 +443,7 @@ class Buddies:
         saves = os.path.dirname(e["path"])
         if not os.path.isdir(saves):
             # (a new PC) the plain Minecraft folder: every launcher can import from it
-            saves = os.path.join(self.home, ".minecraft", "saves")
+            saves = os.path.join(self.home, *system.PLAIN_SAVES)
             os.makedirs(saves, exist_ok=True)
         base = os.path.basename(e["path"]) + " (restored " + time.strftime("%Y-%m-%d") + ")"
         target = os.path.join(saves, base)
@@ -465,11 +471,19 @@ class Buddies:
                                  "holding": {}})
         self.state["restoring"] = {"buddy": buddy_key.hex(), "since": time.time()}
         self.changed()
-        b = self.buddy(buddy_key.hex())
-        self.engine.dht_get(buddy_key, ack_salt(self.identity.public),
+        self._ask_for_backup(self.buddy(buddy_key.hex()))
+
+    def _ask_for_backup(self, b):
+        if b is None or "restoring" not in self.state:
+            return
+        self.state["restoring"]["asked"] = time.time()
+        self.engine.dht_get(bytes.fromhex(b["key"]), ack_salt(self.identity.public),
                             lambda v, s: self._recover_ack(b, v))
 
     def _recover_ack(self, b, value):
+        r = self.state.get("restoring")
+        if r is None or r.get("tid") or r.get("here"):
+            return   # (already coming)
         if not value:
             self.state["restoring"]["error"] = (
                 f"Couldn't find your backup on {b['name']}'s PC. Make sure their PC is on "
@@ -494,26 +508,43 @@ class Buddies:
         if r.get("tid"):
             s = self.engine.status(r["tid"])
             return f"Getting your worlds back… {int(s.progress * 100) if s else 0}%"
+        if r.get("here"):
+            return "Unpacking your worlds…"
         return "Looking for your backup…"
 
     def _restore_done(self, tid):
-        key = self.identity.backup_key
-        names = sorted(n for n in os.listdir(self.backup_dir) if n.startswith("index-"))
-        if names:
-            data = W.read_encrypted_json(os.path.join(self.backup_dir, names[-1]), key)
+        self.engine.remove(tid)
+        self.state["restoring"].update(tid=None, here=0)
+        self._put_back()
+
+    def _put_back(self):
+        """Unpacks the worlds that came back. The files may still be on their way to the disk (Windows takes
+        its time there), so what doesn't open yet is tried again (tick) before it's given up."""
+        r = self.state["restoring"]
+        r["here"] += 1
+        r["last_try"] = time.time()
+        problems, put_back = [], r.setdefault("done", {})
+        try:
+            names = sorted(n for n in os.listdir(self.backup_dir) if n.startswith("index-"))
+            data = W.read_encrypted_json(os.path.join(self.backup_dir, names[-1]), self.identity.backup_key)
             with self.lock:
                 self.state["index"] = data["worlds"]
-        self.engine.remove(tid)
+        except Exception as e:  # noqa: BLE001 - tried again
+            problems.append(e)
+        self.last_scan = time.time()  # unpack first, so the next backup has them all
+        for e in [] if problems else self.backed_up_worlds():
+            if e["id"] not in put_back:
+                try:
+                    put_back[e["id"]] = self.restore_world(e["id"])
+                except Exception as x:  # noqa: BLE001 - the rest still come back
+                    problems.append(x)
+        if problems and r["here"] < 10:
+            r["problem"] = repr(problems[0])
+            return
         self.state.pop("restoring", None)
         self.state["own"] = {}
-        self.last_scan = time.time()  # unpack first, so the next backup has them all
-        put_back = []
-        for e in self.backed_up_worlds():
-            try:
-                put_back.append(self.restore_world(e["id"]))
-            except Exception:  # noqa: BLE001 - the rest still come back
-                pass
         self.last_scan = 0
+        put_back = list(put_back.values())
         self.notices.append(("Your worlds are back",
                              f"{len(put_back)} worlds were put back. They're listed in Backup buddies."))
         self.state["last_restore"] = put_back
