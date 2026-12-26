@@ -311,7 +311,20 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    if: github.event_name == 'push'
+    # (GitHub sometimes has no Mac free for hours and gives up: the rest is released without it then)
+    if: >-
+      ${{ github.event_name == 'push' &&
+      !cancelled() &&
+      needs.mac.result != 'failure' &&
+      needs.version.result == 'success' &&
+      needs.buddies-tests.result == 'success' &&
+      needs.rpm.result == 'success' &&
+      needs.arch.result == 'success' &&
+      needs.arch-arm.result == 'success' &&
+      needs.deb.result == 'success' &&
+      needs.windows.result == 'success' &&
+      needs.android.result == 'success' &&
+      needs.android-test.result == 'success' }}
     needs: [version, buddies-tests, rpm, arch, arch-arm, deb, windows, mac, android, android-test]
     runs-on: ubuntu-latest
     steps:
