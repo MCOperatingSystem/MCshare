@@ -32,6 +32,9 @@ WizardStyle=modern
 UninstallDisplayName=MC Share
 CloseApplications=force
 RestartApplications=no
+#ifdef Sign
+SignTool=mcos
+#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "Put MC Share on the desktop"; Flags: unchecked

@@ -31,9 +31,11 @@ $py = if ($env:BUDDIES_PYTHON) { $env:BUDDIES_PYTHON } else { "python" }
 Copy-Item -Recurse build-buddies\buddies "$app\buddies"
 
 $PSNativeCommandUseErrorActionPreference = $false
+if ($env:MCOS_SIGN) { & $env:MCOS_SIGN $app "$app\buddies" }
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
 $for = if ($arm) { "/DArm64" } else { "/DX64" }
-& $iscc "/DAppVersion=$Version" $for packaging\windows\app.iss
+$sign = if ($env:MCOS_ISCC) { @("/DSign", $env:MCOS_ISCC) } else { @() }
+& $iscc @sign "/DAppVersion=$Version" $for packaging\windows\app.iss
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
 Get-ChildItem out
