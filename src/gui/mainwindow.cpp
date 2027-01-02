@@ -188,7 +188,7 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
 #else
     // Setting icons
     // MC Share: the desktop theme's share icon until MC Share has its own art
-    setWindowIcon(QIcon::fromTheme(u"folder-publicshare"_s, UIThemeManager::instance()->getIcon(u"folder-remote"_s)));
+    setWindowIcon(QIcon::fromTheme(u"mc-share"_s, QIcon::fromTheme(u"folder-publicshare"_s, UIThemeManager::instance()->getIcon(u"folder-remote"_s))));
 #endif // Q_OS_MACOS
 
     setTitleSuffix(titleSuffix);

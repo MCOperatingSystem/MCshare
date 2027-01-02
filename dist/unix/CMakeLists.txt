@@ -25,6 +25,11 @@ if (GUI)
         DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications
         COMPONENT data
     )
+    # MC Share's own icon, drawn by the MC OS maintainer
+    install(FILES mc-share.svg
+        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps
+        COMPONENT data
+    )
     install(FILES ${PROJECT_SOURCE_DIR}/buddies/mc-share-buddies-background.desktop
         DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/xdg/autostart
         COMPONENT data

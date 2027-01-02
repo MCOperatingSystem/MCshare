@@ -51,4 +51,5 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/mc-share.desktop
 %{_bindir}/mc-share-buddies
 %{_datadir}/mc-share-buddies/
 %{_datadir}/applications/mc-share.desktop
+%{_datadir}/icons/hicolor/scalable/apps/mc-share.svg
 %config(noreplace) %{_sysconfdir}/xdg/autostart/mc-share-buddies-background.desktop

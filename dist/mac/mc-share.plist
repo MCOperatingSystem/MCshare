@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
+	<key>CFBundleIconFile</key>
+	<string>mc-share.icns</string>
 	<key>CFBundleName</key>
 	<string>MC Share</string>
 	<key>CFBundleDisplayName</key>
