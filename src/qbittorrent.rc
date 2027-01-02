@@ -1,9 +1,11 @@
 #pragma code_page(65001) // UTF-8
 
-// MC Share: no icon until it has its own (qBittorrent's logo stays qBittorrent's)
+// MC Share's own icon, drawn by the MC OS maintainer (qBittorrent's logo stays qBittorrent's)
 
 #include <windows.h>
 #include "base/version.h"
+
+IDI_ICON1 ICON "icons/mc-share.ico"
 
 #define VER_FILEVERSION             QBT_VERSION_MAJOR,QBT_VERSION_MINOR,QBT_VERSION_BUGFIX,QBT_VERSION_BUILD
 #define VER_FILEVERSION_STR         QBT_VERSION
