@@ -43,6 +43,7 @@ qBittorrent's full settings are still there under Advanced mode.
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/mc-share.desktop
+%{_datadir}/icons/hicolor/scalable/apps/mc-share.svg
 
 %files
 %license COPYING COPYING.GPLv2 COPYING.GPLv3
